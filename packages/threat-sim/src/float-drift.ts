@@ -11,6 +11,7 @@ const DRIFT = [
   ["apps/search/src/planted.ts", "export const pounds = (pence: number) => pence * 0.01;"],
   ["apps/feed-ingest/src/planted.ts", "export const ppl = (wire: string) => Number.parseFloat(wire);"],
   ["packages/fuel-core/src/planted.ts", "export const label = (ppl: number) => ppl.toFixed(1);"],
+  ["apps/web/src/components/Planted.tsx", "export const Total = ({ pence }: { pence: number }) => <b>{pence / 100}</b>;"],
 ] as const;
 
 export const floatDrift: Scenario = {
@@ -29,7 +30,8 @@ export const floatDrift: Scenario = {
       attack(`${price} on the wire`, "400 invalid_request_body", await describeReply(await world.submit(report(price))));
     }
     for (const [path, source] of DRIFT) {
-      attack(`${source.slice(source.indexOf("=>") + 3)} in ${path}`, RULE, (await host.lintSource(path, source)).join());
+      const rule = path.endsWith(".tsx") ? `${RULE}-tsx` : RULE;
+      attack(`${source.slice(source.indexOf("=>") + 3)} in ${path}`, rule, (await host.lintSource(path, source)).join());
     }
     attack("the published price", "1427", await world.published());
   },

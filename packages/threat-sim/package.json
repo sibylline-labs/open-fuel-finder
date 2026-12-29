@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./boundary-erosion": "./src/boundary-erosion.ts"
   },
   "dependencies": {
     "@open-fuel-finder/aggregator": "workspace:*",

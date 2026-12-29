@@ -20,6 +20,20 @@ Shares the Sibylline public-infrastructure design language (`open-gbr` / Sigil):
 | `--color-coral` | `#ff7b54` | Motorway gouge alert / >30m SLA breach |
 | `--color-danger` | `#b92d1b` | Error / rejected submission |
 
+## Role Tokens
+
+Components use roles, not palette names. The classes `reg-paper`, `reg-teal` and `reg-night` in [`apps/web/src/styles/app.css`](apps/web/src/styles/app.css) set these for everything inside them.
+
+| Role | Paper | Teal / night | Used for |
+|---|---|---|---|
+| `ground`, `raised`, `sunken` | paper, sheet, paper-2 | the band and one step either side | surfaces |
+| `ink`, `ink-2` | ink | paper | text, second-level text |
+| `accent` | forest | lime | savings, focus ring, chosen state |
+| `danger` | danger | `#ff9a7a` | losses, late reports, errors |
+| `field` | ink at 52% | paper at 55% | control borders (3:1 or better) |
+
+`apps/web/test/contrast.test.ts` holds each pair to WCAG 2.2 AA.
+
 ## Typography
 
 * **Display / Headings:** `"Playfair Display"`, Georgia, serif (`-0.02em` to `-0.03em` tracking)

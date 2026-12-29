@@ -21,6 +21,8 @@ Not every pound of £3.6M is cloud servers — running a statutory national sche
 
 **Even after accounting for trader support and assurance**, the core engineering & hosting problem — receiving ~5,000–20,000 tiny JSON price updates/day across 8,300 stations and serving an edge-cached public JSON/CSV API — costs **~£20/month on Cloudflare Workers** and takes days, not £3.6M of consultancy burn.
 
+**Where £20 comes from:** it is an estimate, not a bill. The [Workers Paid plan](https://developers.cloudflare.com/workers/platform/pricing/) is $5 a month (December 2026) and includes 10 million requests. 20,000 price updates a day is about 600,000 a month. The rest is room for people reading the prices.
+
 ---
 
 ## 2. The Four Real Walls

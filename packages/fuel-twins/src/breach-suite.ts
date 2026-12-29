@@ -1,4 +1,4 @@
-import type { DoStorage, DstSuite } from "@sibylline-labs/hera/testing/dst";
+import type { DoStorage, DstSuite } from "@sibylline-labs/hera/dst";
 import type { PriceReport } from "@open-fuel-finder/aggregator/rules";
 import { STATUTORY_REPORTING_SLA_MS } from "@open-fuel-finder/fuel-core";
 import { readReceipts, type TwinBug, type TwinOutcome } from "./registry-twin.ts";

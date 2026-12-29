@@ -6,7 +6,7 @@ import {
   type DstContext,
   type DstRandom,
   type DstSuspend,
-} from "@sibylline-labs/hera/testing/dst";
+} from "@sibylline-labs/hera/dst";
 import type { PriceReport } from "@open-fuel-finder/aggregator/rules";
 import type { FuelGrade } from "@open-fuel-finder/fuel-core";
 import { registerForecourts, submitReport, type TwinBug, type TwinOutcome } from "./registry-twin.ts";

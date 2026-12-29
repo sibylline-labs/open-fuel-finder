@@ -1,0 +1,12 @@
+id: no-float-currency-literal-tsx
+valid:
+  - "const deltaTenths = stationPpl - cheapestPpl;"
+  - "const fillPence = Math.floor((tenthsPpl * litres) / 10);"
+  - "const tenth = Number.parseInt(digit, 10);"
+invalid:
+  - "const gbp = fillPence / 100;"
+  - "const pence = Math.round(gbp * 100);"
+  - "const ppl = parseFloat(wire);"
+  - "const ppl = Number.parseFloat(wire);"
+  - "const label = ppl.toFixed(1);"
+  - "const Total = ({ pence }: { pence: number }) => <b>£{(pence / 100).toFixed(2)}</b>;"

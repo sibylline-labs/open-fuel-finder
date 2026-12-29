@@ -12,6 +12,7 @@ export type RawFuelQuery = unknown;
 
 export const apiDoor = defineDoor({
   door: "srn:door:open-fuel-finder-gateway/api",
+  envelope: "srn:wire:open-fuel-finder-gateway/answer@1",
   accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented", "srn:obj:fuel/api-access#presented", "srn:obj:fuel/breach-event#raw"],
   open: { because: "public motorist search and token route; v1.3 pages need a bearer token, and trader writes a token and a Mandate" },
 });

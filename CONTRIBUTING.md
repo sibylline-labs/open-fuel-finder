@@ -11,7 +11,7 @@ Before writing code, read **[`NOTICE.md`](NOTICE.md)**, **[`DESIGN.md`](DESIGN.m
 ### Hera (`@sibylline-labs/hera` — Effect v4 LTS Runtime)
 * **Docs:** [https://docs.sibylline.group/hera/](https://docs.sibylline.group/hera/)
 * **Source:** [https://github.com/sibylline-labs/hera](https://github.com/sibylline-labs/hera)
-* **Rules:** Effect v4 LTS only (`effect@4.2+`) — verify imports against `node_modules/effect`, never write Effect v3 idioms (`Context.Tag`, `catchAll`, `fork`, `@effect/platform`). Pure packages (`packages/*`) import only `@sibylline-labs/hera/core` or `@sibylline-labs/hera/testing/dst` (zero `cloudflare:workers` or `node:*` imports).
+* **Rules:** Effect v4 LTS only (`effect@4.2+`) — verify imports against `node_modules/effect`, never write Effect v3 idioms (`Context.Tag`, `catchAll`, `fork`, `@effect/platform`). Pure packages (`packages/*`) import only `@sibylline-labs/hera/core` or `@sibylline-labs/hera/dst` (zero `cloudflare:workers` or `node:*` imports).
 
 ### Pragma 2.0 (`@sibylline-labs/pragma` — Typed `pragma.ts` Architecture & Financial Gates)
 * **Docs:** [https://docs.sibylline.group/pragma/](https://docs.sibylline.group/pragma/) · [Quickstart](https://docs.sibylline.group/pragma/quickstart/) · [Boundaries](https://docs.sibylline.group/pragma/boundaries/) · [Pragmas](https://docs.sibylline.group/pragma/pragmas/)
@@ -43,11 +43,11 @@ Cloudflare Workers use the GA **`cf` CLI** (`cloudflare.config.ts`) — **never 
 
 ## 3. Non-Negotiable Engineering Invariants
 
-1. **Integer tenths-of-a-penny (`TenthsPpl`) & integer pence (`Pence`) only:** Zero floating-point currency division/multiplication (`rules/no-float-currency-literal.yml` enforced by `ast-grep`). E.g. `142.7p/L` is stored as integer `1427` and formatted as `"0142.7000"` on the UK Fuel Finder API v1.3 wire.
+1. **Integer tenths-of-a-penny (`TenthsPpl`) & integer pence (`Pence`) only:** Zero floating-point currency division/multiplication (`rules/no-float-currency-literal.yml` and its `-tsx` twin, enforced by `ast-grep`). E.g. `142.7p/L` is stored as integer `1427` and formatted as `"0142.7000"` on the UK Fuel Finder API v1.3 wire.
 2. **Monotonic price ordering:** A stale or reordered EPOS/MFT submission must NEVER overwrite a newer `price_last_updated` timestamp.
 3. **Pure zero-I/O core:** `packages/fuel-core`, `packages/fuel-twins` and `packages/threat-sim` never import `node:*` or `cloudflare:workers` so detour math, SLA auditing, and `HeraDst` simulations run identically in Workers, Bun CI, and the browser DST Seed Lab.
 4. **Honest detour economics:** Motorist recommendations account for round-trip detour fuel burn against fill-up litres, never misleading drivers to burn £2 of petrol to save £1.
-5. **Bilingual & accessible:** All UI in `apps/web` meets WCAG 2.2 AA and supports `en-GB` / `cy-GB`.
+5. **Bilingual & accessible:** All UI in `apps/web` meets WCAG 2.2 AA and supports `en-GB` / `cy-GB`. Add each string to both files in `apps/web/src/i18n`; see [`apps/web`](apps/web/README.md).
 6. **Every guard has an attack:** A change to authentication, price rules or `pragma.ts` boundaries adds or updates a scenario in [`packages/threat-sim`](packages/threat-sim/README.md). Break the guard once and check that `bun run threat-sim` fails.
 7. **Supply-chain hardening:** Never weaken `.npmrc` or `bunfig.toml`.
 

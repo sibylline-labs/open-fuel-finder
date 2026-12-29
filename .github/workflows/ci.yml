@@ -16,6 +16,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
+      # `cf` loads its config on Node.js only.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
       - name: Install ast-grep
         run: |
           mkdir -p "$HOME/.local/bin"

@@ -1,4 +1,4 @@
-import { runDst } from "@sibylline-labs/hera/testing/dst";
+import { runDst } from "@sibylline-labs/hera/dst";
 import {
   VALUE_CONSERVATION_KIND,
   valueConservationObligationId,

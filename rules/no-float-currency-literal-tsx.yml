@@ -1,0 +1,15 @@
+id: no-float-currency-literal-tsx
+language: tsx
+severity: error
+message: "Never put fuel prices or savings through floating point: no dividing or multiplying by 100, parseFloat or toFixed; compute pump prices in integer TenthsPpl and fill-up totals in integer Pence."
+files:
+  - "packages/*/src/**/*.tsx"
+  - "apps/*/src/**/*.tsx"
+rule:
+  any:
+    - pattern: $AMT / 100
+    - pattern: $AMT * 0.01
+    - pattern: Math.round($AMT * 100)
+    - pattern: parseFloat($AMT)
+    - pattern: Number.parseFloat($AMT)
+    - pattern: $AMT.toFixed($$$)

@@ -2,7 +2,7 @@
  * The forecourt registry over a simulated node's storage. Decisions come from the aggregator's own
  * `judge`; this file supplies what its SQL does, and the bugs a suite can switch on.
  */
-import type { DoStorage, DstSuspend } from "@sibylline-labs/hera/testing/dst";
+import type { DoStorage, DstSuspend } from "@sibylline-labs/hera/dst";
 import { judge, type Held, type PriceReport, type RefusalCode } from "@open-fuel-finder/aggregator/rules";
 
 export type TwinBug =

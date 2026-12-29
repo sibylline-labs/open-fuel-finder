@@ -1,4 +1,4 @@
-import type { DoStorage, DstContext, DstSuite, DstSuspend } from "@sibylline-labs/hera/testing/dst";
+import type { DoStorage, DstContext, DstSuite, DstSuspend } from "@sibylline-labs/hera/dst";
 import { readPage, readQuotes, type Quote, type TwinBug, type TwinOutcome } from "./registry-twin.ts";
 import {
   crowdArrivals,
