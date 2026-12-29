@@ -2,6 +2,8 @@
 
 Shares the Sibylline public-infrastructure design language (`open-gbr` / Sigil): warm paper ground, crisp ink typography, one lime primary CTA, forest-green semantic savings/freshness accents, deep teal/night registers for CMA compliance & DST proof bands, and strict WCAG 2.2 AA contrast across English (`en-GB`) and Welsh (`cy-GB`).
 
+The site's `/proof` page draws the [Pragma 2.0](https://docs.sibylline.group/pragma/) architecture graph; the pages run on [Hera](https://docs.sibylline.group/hera/). Tokens live in [`apps/web/src/styles/app.css`](apps/web/src/styles/app.css).
+
 ## Palette Tokens
 
 | Token | Value | Role |

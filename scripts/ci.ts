@@ -44,6 +44,17 @@ function checkRetiredAndScrub(): void {
   console.log("  OK: retired-configs & public-scrub");
 }
 
+/** README.md shows the architecture graph, so it must be what `bun run graph` prints. */
+function checkReadmeGraph(): void {
+  console.log("==> readme-graph");
+  const res = spawnSync("bunx", ["pragma", "graph", ".", "--format", "mermaid"], { encoding: "utf8", cwd: ROOT });
+  const block = `\n\`\`\`mermaid\n${res.stdout.trim()}\n\`\`\`\n`;
+  if (res.status !== 0 || !readFileSync(join(ROOT, "README.md"), "utf8").includes(block)) {
+    console.error(res.stderr || "  FAIL: paste the output of `bun run graph` into the mermaid block in README.md");
+    process.exit(1);
+  }
+}
+
 function runStep(name: string, cmd: string[], cwd = ROOT): void {
   console.log(`==> ${name}`);
   const res = spawnSync(cmd[0]!, cmd.slice(1), { stdio: "inherit", cwd });
@@ -60,6 +71,7 @@ runStep("oxlint", ["bunx", "oxlint", "--deny-warnings"]);
 runStep("ast-grep", ["ast-grep", "scan"]);
 runStep("ast-grep-tests", ["ast-grep", "test", "--skip-snapshot-tests"]);
 runStep("pragma-lint", ["bunx", "pragma", "lint", ".", "--strict"]);
+checkReadmeGraph();
 runStep("web-build", ["bunx", "cf", "build"], join(ROOT, "apps/web"));
 runStep("test", ["bun", "test"]);
 runStep("threat-sim", ["bun", "run", "threat-sim"]);
