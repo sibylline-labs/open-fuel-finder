@@ -10,19 +10,20 @@ import type { FeedIngestEnv } from "./env.ts";
 import type { PollCursor } from "./ledger.ts";
 import {
   pullRetailerFeed,
-  pullStatutoryPrices,
+  pullStatutory,
   type FuelFinderCredentials,
   type PollFailure,
   type Pull,
   type UpstreamOptions,
 } from "./upstream.ts";
+import { publishStations } from "./search-index.ts";
 import { usNamespace } from "./us-namespace.ts";
 
 export const SERVICE = "open-fuel-finder-feed-ingest";
 
 const log = createHeraLogger({
   service: SERVICE,
-  events: ["feed.recorded", "feed.failed", "feed.credentials_incomplete"] as const,
+  events: ["feed.recorded", "feed.indexed", "feed.index_failed", "feed.failed", "feed.credentials_incomplete"] as const,
 });
 
 /** A full baseline is re-read daily, which picks up anything an incremental window missed. */
@@ -65,18 +66,33 @@ function failureCode(error: PollFailure | HeraError): string {
   return error instanceof RateLimitedError ? "rate-limited" : error.code;
 }
 
+type SourcePull = Pull & {
+  readonly isBaseline: boolean;
+  readonly closed?: readonly string[];
+  /** Set when the station list could not be read. */
+  readonly listFailure?: PollFailure | null;
+};
+
 const pollSource = Effect.fn("FeedIngest.pollSource")(function* (
   env: FeedIngestEnv,
   source: string,
-  pull: (cursor: PollCursor | null, nowMs: number) => Effect.Effect<Pull & { readonly isBaseline: boolean }, PollFailure>,
+  pull: (cursor: PollCursor | null, nowMs: number) => Effect.Effect<SourcePull, PollFailure>,
 ) {
   const ledger = ledgerFor(env, source);
   const polledAtMs = yield* Clock.currentTimeMillis;
   const pulled = yield* pull(yield* ledger.cursor(), polledAtMs);
+
+  const published = yield* Effect.result(publishStations(env.SEARCH_INDEX, pulled.stations, pulled.closed ?? []));
+  if (Result.isSuccess(published)) yield* log.info("feed.indexed", { source, ...published.success });
+  const indexFailure = pulled.listFailure ?? (Result.isFailure(published) ? published.failure : null);
+  if (indexFailure !== null) yield* log.error("feed.index_failed", { source, code: failureCode(indexFailure) });
+
+  // Events are recorded either way; holding the cursor makes the next poll re-read what search missed.
   const summary = yield* ledger.record({
     observations: pulled.observations,
     polledAtMs,
     isBaseline: pulled.isBaseline,
+    holdCursor: indexFailure !== null,
   });
   yield* log.info("feed.recorded", { source, received: pulled.received, rejected: pulled.rejected, ...summary });
 });
@@ -102,7 +118,7 @@ export const pollAll = Effect.fn("FeedIngest.pollAll")(function* (env: FeedInges
             source: STATUTORY_SOURCE,
             run: pollSource(env, STATUTORY_SOURCE, (cursor, nowMs) => {
               const start = effectiveStartFor(cursor, nowMs);
-              return Effect.map(pullStatutoryPrices(credentials, start, options), (pull) => ({
+              return Effect.map(pullStatutory(credentials, start, options), (pull) => ({
                 ...pull,
                 isBaseline: start === null,
               }));

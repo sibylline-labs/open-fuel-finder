@@ -13,6 +13,10 @@ Setting only one of the two credentials logs `feed.credentials_incomplete` and k
 
 The open feeds do not say when a pump changed, so only the statutory source can raise a breach. A feed last published more than 72 hours ago is refused: abandoned feeds keep answering `200` with old prices.
 
+## Search
+
+Each poll sends its stations to the [search](../search/README.md) index and removes the ones the statutory station list marks closed. If that fails, events are still recorded and the poll cursor is held, so the next poll covers the same window. A moved or reopened forecourt gets its unchanged prices back at the next daily baseline. The open feeds carry no closure flag, so a forecourt that drops out of one stays searchable.
+
 ## Events
 
 Both kinds are defined in [`src/events.ts`](src/events.ts). Delivery is at least once, so deduplicate on `eventId`. The first price seen for a forecourt and grade raises nothing.

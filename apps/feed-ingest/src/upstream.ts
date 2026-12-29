@@ -2,6 +2,7 @@ import * as Clock from "effect/Clock";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { HeraHttp, HeraHttpError, type RateLimitedError } from "@sibylline-labs/hera/http";
@@ -11,11 +12,16 @@ import {
   CodecError,
   decodeAccessToken,
   decodeFuelPricesPage,
+  decodeStationsPage,
+  joinForecourts,
   FUEL_FINDER_V1_3,
   normaliseRetailerFeed,
   pageUrl,
+  type DecodedPage,
+  type ForecourtStation,
   type PageRequest,
   type PfsPriceRecord,
+  type PfsStationRecord,
   type RejectTally,
   type RetailerFeed,
 } from "@open-fuel-finder/fuel-core";
@@ -53,6 +59,8 @@ export interface Pull {
   readonly observations: readonly PriceObservation[];
   readonly received: number;
   readonly rejected: RejectTally;
+  /** The forecourts to make searchable, each with the prices this pull saw. */
+  readonly stations: readonly ForecourtStation[];
 }
 
 const DEFAULT_REQUEST_GAP_MS = 2_100;
@@ -90,6 +98,7 @@ export const pullRetailerFeed = Effect.fn("FeedIngest.pullRetailerFeed")(functio
   return {
     received: snapshot.received,
     rejected: snapshot.rejected,
+    stations: snapshot.stations,
     observations: snapshot.stations.flatMap((station) =>
       station.prices.map((price) => ({
         nodeId: station.nodeId,
@@ -130,27 +139,27 @@ const toObservations = (record: PfsPriceRecord): readonly PriceObservation[] =>
   }));
 
 /**
- * Pulls every batch of statutory prices, one request at a time.
+ * Reads every batch of one statutory resource, one request at a time.
  *
- * All or nothing: a pull that cannot reach its last batch fails and leaves the cursor where it was,
- * so the next poll covers the same window again.
+ * All or nothing: a pull that cannot reach its last batch fails.
  */
-export const pullStatutoryPrices = Effect.fn("FeedIngest.pullStatutoryPrices")(function* (
-  credentials: FuelFinderCredentials,
+const pullPages = Effect.fn("FeedIngest.pullPages")(function* <A>(
+  path: string,
+  decode: (body: unknown) => Result.Result<DecodedPage<A>, CodecError>,
+  bearer: Redacted.Redacted<string>,
   effectiveStartMs: number | null,
   options: UpstreamOptions,
-): Effect.fn.Return<Pull, PollFailure> {
+): Effect.fn.Return<DecodedPage<A>, PollFailure> {
   const gapMs = options.requestGapMs ?? DEFAULT_REQUEST_GAP_MS;
-  const bearer = yield* requestToken(credentials, options);
-  const observations: PriceObservation[] = [];
+  const records: A[] = [];
   const rejected: Record<string, number> = {};
   let received = 0;
 
   for (let batch = 1; batch <= MAX_BATCHES; batch += 1) {
     const request: PageRequest = { batch, effectiveStartMs };
     const { page, step } = yield* Effect.sleep(gapMs).pipe(
-      Effect.andThen(getJson(pageUrl(FUEL_FINDER_V1_3.pricesPath, request), options, bearer)),
-      Effect.flatMap((body) => Effect.fromResult(decodeFuelPricesPage(body))),
+      Effect.andThen(getJson(pageUrl(path, request), options, bearer)),
+      Effect.flatMap((body) => Effect.fromResult(decode(body))),
       Effect.catchIf(
         (error) => error instanceof HeraHttpError && error.status === 404,
         () => Effect.succeed(null),
@@ -165,10 +174,52 @@ export const pullStatutoryPrices = Effect.fn("FeedIngest.pullStatutoryPrices")(f
     );
     if (page !== null) {
       received += page.received;
-      for (const record of page.records) observations.push(...toObservations(record));
+      records.push(...page.records);
       for (const [code, count] of Object.entries(page.rejected)) rejected[code] = (rejected[code] ?? 0) + count;
     }
-    if (step === "done") return { observations, received, rejected };
+    if (step === "done") return { records, received, rejected };
   }
   return yield* new UpstreamError({ code: "page-limit" });
+});
+
+/** The statutory station list, which is what says where a forecourt is and whether it has closed. */
+export interface StationList {
+  readonly stations: readonly PfsStationRecord[];
+  readonly prices: readonly PfsPriceRecord[];
+}
+
+/**
+ * Pulls statutory prices, then the full station list.
+ *
+ * A failed price pull fails the poll and leaves the cursor where it was. A failed station list does
+ * not: `list` is null and the prices are still recorded.
+ */
+export const pullStatutory = Effect.fn("FeedIngest.pullStatutory")(function* (
+  credentials: FuelFinderCredentials,
+  effectiveStartMs: number | null,
+  options: UpstreamOptions,
+): Effect.fn.Return<
+  Omit<Pull, "stations"> & { readonly stations: readonly ForecourtStation[]; readonly closed: readonly string[]; readonly listFailure: PollFailure | null },
+  PollFailure
+> {
+  const bearer = yield* requestToken(credentials, options);
+  const prices = yield* pullPages(
+    FUEL_FINDER_V1_3.pricesPath,
+    decodeFuelPricesPage,
+    bearer,
+    effectiveStartMs,
+    options,
+  );
+  const list = yield* Effect.result(
+    pullPages(FUEL_FINDER_V1_3.stationsPath, decodeStationsPage, bearer, null, options),
+  );
+  const stations = Result.isSuccess(list) ? list.success.records : [];
+  return {
+    observations: prices.records.flatMap(toObservations),
+    received: prices.received,
+    rejected: prices.rejected,
+    stations: joinForecourts(stations, prices.records),
+    closed: stations.filter((station) => station.isClosed).map((station) => station.nodeId),
+    listFailure: Result.isFailure(list) ? list.failure : null,
+  };
 });

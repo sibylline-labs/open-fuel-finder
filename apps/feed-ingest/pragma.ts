@@ -46,6 +46,12 @@ export default defineService("open-fuel-finder-feed-ingest", {
     }),
   },
   clients: {
+    // @pragma-allow arch-ingest-must-queue: a cron poll, not a push; the index is safe to resend and a failed write holds the poll cursor, so the next run is the redelivery
+    searchIndex: defineClient({
+      to: "srn:door:open-fuel-finder-search/index",
+      via: "binding",
+      entrypoint: "IndexEntrypoint",
+    }),
     events: defineClient({
       to: "srn:res:cloudflare/queue/fuel-events",
       via: "queue:push",

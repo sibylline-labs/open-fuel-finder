@@ -35,11 +35,30 @@ function deployment(credentials: Partial<FeedIngestEnv> = {}) {
       return ledger;
     },
   };
-  const env = { ...credentials, FUEL_EVENTS: queue, FEED_LEDGER: namespace } as unknown as FeedIngestEnv;
+  const search = {
+    indexed: [] as string[],
+    removed: [] as string[],
+    isDown: false,
+    index(listings: readonly { nodeId: string }[]) {
+      if (this.isDown) return Promise.reject(new Error("search down"));
+      this.indexed.push(...listings.map(({ nodeId }) => nodeId));
+      return Promise.resolve({ ok: true, value: {} });
+    },
+    remove(nodeIds: readonly string[]) {
+      this.removed.push(...nodeIds);
+      return Promise.resolve({ ok: true, value: {} });
+    },
+  };
+  const env = {
+    ...credentials,
+    SEARCH_INDEX: search,
+    FUEL_EVENTS: queue,
+    FEED_LEDGER: namespace,
+  } as unknown as FeedIngestEnv;
   const drain = async (advance = 0) => {
     for (const ledger of ledgers.values()) await HeraTest.triggerAlarm(ledger, advance);
   };
-  return { env, queue, ledgers, drain };
+  return { env, queue, ledgers, drain, search };
 }
 
 type Route = (request: Request) => Response | undefined;
@@ -127,6 +146,15 @@ describe("zero-credential poll of the open retailer feeds", () => {
   });
 });
 
+const forecourt = (nodeId: string, closed = false) => ({
+  node_id: nodeId,
+  trading_name: "FORECOURT 4",
+  temporary_closure: closed,
+  is_motorway_service_station: false,
+  is_supermarket_service_station: false,
+  location: { postcode: "CF10 1EP", latitude: "51.48", longitude: "-3.18" },
+});
+
 describe("statutory poll with Fuel Finder credentials", () => {
   const credentials = { FUEL_FINDER_CLIENT_ID: "client", FUEL_FINDER_CLIENT_SECRET: "secret" };
   let requests: URL[] = [];
@@ -139,7 +167,7 @@ describe("statutory poll with Fuel Finder credentials", () => {
   );
 
   const api =
-    (pages: readonly unknown[]): Route =>
+    (pages: readonly unknown[], stationList: readonly unknown[] = [forecourt(NODE)]): Route =>
     (request) => {
       const url = new URL(request.url);
       if (url.pathname === "/api/v1/oauth/generate_access_token") {
@@ -147,7 +175,8 @@ describe("statutory poll with Fuel Finder credentials", () => {
       }
       requests.push(url);
       if (request.headers.get("authorization") !== "Bearer tok") return new Response("{}", { status: 403 });
-      const page = pages[Number(url.searchParams.get("batch-number")) - 1];
+      const batch = Number(url.searchParams.get("batch-number"));
+      const page = url.pathname === "/api/v1/pfs" ? (batch === 1 ? stationList : undefined) : pages[batch - 1];
       return page === undefined ? undefined : Response.json(page);
     };
 
@@ -156,7 +185,7 @@ describe("statutory poll with Fuel Finder credentials", () => {
     const { env, queue, drain } = deployment(credentials);
     const first = priceRecord(NODE, "0142.7000", "2026-12-29T10:00:00", "2026-12-29T10:30:00");
     expect(await poll(env, api([filler, [first]]))).toBe(true);
-    expect(requests.map((url) => url.searchParams.get("batch-number"))).toEqual(["1", "2"]);
+    expect(requests.map((url) => url.searchParams.get("batch-number"))).toEqual(["1", "2", "1"]);
     expect(requests[0]!.searchParams.has("effective-start-timestamp")).toBe(false);
 
     requests = [];
@@ -168,6 +197,22 @@ describe("statutory poll with Fuel Finder credentials", () => {
     expect(queue.delivered).toMatchObject([
       { kind: "sla-breach", nodeId: NODE, fuelType: "E10", lagMinutes: 31, reportedAtIso: "2026-12-29T11:30:01.000Z" },
     ]);
+  });
+
+  // admits: integration: station list, price join and closure reach search; an index outage must hold the cursor without losing the price
+  test("indexes open forecourts, removes closed ones and holds the cursor when search is down", async () => {
+    const { env, ledgers, search } = deployment(credentials);
+    const price = priceRecord(NODE, "0142.7000", "2026-12-29T10:00:00", "2026-12-29T10:05:00");
+    const shut = "f".repeat(64);
+    search.isDown = true;
+    expect(await poll(env, api([[price]], [forecourt(NODE), forecourt(shut, true)]))).toBe(true);
+    expect(await ledgers.get("fuel-finder")!.cursor()).toEqual({ ok: true, value: null });
+
+    search.isDown = false;
+    await poll(env, api([[price]], [forecourt(NODE), forecourt(shut, true)]));
+    expect(search.indexed).toEqual([NODE]);
+    // Closures were applied on both polls; the index being down did not hold them back.
+    expect(search.removed).toEqual([shut, shut]);
   });
 
   // admits: integration: an upstream blank page mid-pull must leave the cursor unset, or the next poll skips the missing forecourts

@@ -17,6 +17,8 @@ export interface RecordInput {
   readonly observations: readonly PriceObservation[];
   readonly polledAtMs: number;
   readonly isBaseline: boolean;
+  /** Leave the cursor where it was, so the next poll covers this window again. */
+  readonly holdCursor?: boolean;
 }
 
 export interface RecordSummary {
@@ -122,6 +124,7 @@ export class FeedLedger extends Hera.KeyedDurableObject.configure<FeedIngestEnv>
               else slaBreaches += 1;
             }
           }
+          if (input.holdCursor) return { applied, priceSwings, slaBreaches } satisfies RecordSummary;
           yield* tx.exec(
             `INSERT INTO poll_cursor (id, polled_at, baseline_at) VALUES (1, ?, ?)
              ON CONFLICT (id) DO UPDATE SET

@@ -1,4 +1,5 @@
-import { Hera } from "@sibylline-labs/hera";
+import * as Effect from "effect/Effect";
+import { Hera, HeraError } from "@sibylline-labs/hera";
 import { defineClient, defineDoor, defineTransition } from "@sibylline-labs/hera/v1/descriptors";
 
 export interface GatewayEnv {
@@ -50,6 +51,15 @@ export const aggregatorClient = defineClient({
   in: ["srn:obj:fuel/mandate#verified"],
 });
 
+const SEARCH_PATHS: ReadonlySet<string> = new Set(["/v1/fuel/nearby", "/v1/fuel/along-route", "/v1/fuel/spreads"]);
+
+const forwardSearch = (request: Request, search: Fetcher) =>
+  Effect.runPromise(
+    Hera.httpRpcClient(search, { service: "open-fuel-finder-search" })
+      .fetch(request)
+      .pipe(Effect.catch((error) => Effect.succeed(HeraError.toResponse(error)))),
+  );
+
 export default Hera.worker<GatewayEnv, { fetch(req: Request, env: GatewayEnv): Response | Promise<Response> }>(
   {
     fetch(request, env) {
@@ -64,6 +74,7 @@ export default Hera.worker<GatewayEnv, { fetch(req: Request, env: GatewayEnv): R
           aggregatorBound: Boolean(env.AGGREGATOR),
         });
       }
+      if (SEARCH_PATHS.has(url.pathname)) return forwardSearch(request, env.SEARCH);
       return Response.json(
         {
           service: "open-fuel-finder-gateway",

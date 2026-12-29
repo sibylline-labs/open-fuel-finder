@@ -5,6 +5,7 @@ message: "Never use floating-point division/multiplication by 100 on fuel prices
 files:
   - "packages/fuel-core/src/**/*.ts"
   - "apps/aggregator/src/**/*.ts"
+  - "apps/search/src/**/*.ts"
 rule:
   any:
     - pattern: $AMT / 100
