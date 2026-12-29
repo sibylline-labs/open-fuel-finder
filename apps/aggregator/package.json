@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./rules": "./src/rules.ts"
+  },
   "dependencies": {
     "@open-fuel-finder/fuel-core": "workspace:*"
   }

@@ -21,5 +21,17 @@ export default defineService("open-fuel-finder-aggregator", {
       money: true,
       mandateScope: { family: "fuel:mft:publish", predicates: ["max_ppl_tenths", "node_id"] },
     }),
+    snapshot: defineDoor({
+      door: "srn:door:open-fuel-finder-aggregator/snapshot",
+      entrypoint: "SnapshotEntrypoint",
+      accepts: ["srn:obj:fuel/query#raw"],
+      allowedCallers: ["open-fuel-finder-gateway"],
+    }),
+    audit: defineDoor({
+      door: "srn:door:open-fuel-finder-aggregator/audit",
+      entrypoint: "AuditEntrypoint",
+      accepts: ["srn:obj:fuel/query#raw"],
+      allowedCallers: ["open-fuel-finder-gateway"],
+    }),
   },
 });
