@@ -41,7 +41,8 @@ function isShardKey(name: string): name is ShardKey {
 
 /**
  * The stations of one map tile or one region. Public data that belongs to no organisation, so it is
- * keyed by place. A submission replaces a price or a station's details only when it is newer.
+ * keyed by place. Only a newer submission replaces a price; one at least as new replaces the station's
+ * details, so a corrected name or location lands without a price change.
  */
 export class SpatialTileIndex
   extends Hera.KeyedDurableObject.configure<object, ShardKey>({
@@ -97,7 +98,7 @@ export class SpatialTileIndex
                  latitude = excluded.latitude, longitude = excluded.longitude,
                  is_motorway = excluded.is_motorway, is_supermarket = excluded.is_supermarket,
                  updated_ms = excluded.updated_ms
-               WHERE excluded.updated_ms > stations.updated_ms`,
+               WHERE excluded.updated_ms >= stations.updated_ms`,
               [
                 listing.nodeId,
                 listing.tradingName,
