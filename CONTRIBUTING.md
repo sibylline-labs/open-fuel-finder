@@ -20,7 +20,7 @@ Before writing code, read **[`NOTICE.md`](NOTICE.md)**, **[`DESIGN.md`](DESIGN.m
   ```bash
   bunx pragma lint . --strict
   bunx pragma inspect open-fuel-finder-aggregator
-  bunx pragma graph . --format mermaid
+  bun run graph   # if the output changes, paste it into the graph block in README.md
   ```
 
 ### Mandate (`@sibylline-labs/mandate`)
@@ -32,10 +32,16 @@ Before writing code, read **[`NOTICE.md`](NOTICE.md)**, **[`DESIGN.md`](DESIGN.m
 
 ## 2. Development Setup
 
+Install [Bun](https://bun.sh), [Node.js](https://nodejs.org) (for `cf`) and [`ast-grep`](https://ast-grep.github.io).
+
 ```bash
 bun install --frozen-lockfile
 bun run ci
+bun run threat-sim   # 63 attacks, also part of ci
+bun run dst:attest   # after committing; writes dst/attestation.json
 ```
+
+The [live architecture graph](README.md#live-architecture-graph), [gateway routes](README.md#gateway-routes) and [proofs](README.md#proofs) are in the README.
 
 Cloudflare Workers use the GA **`cf` CLI** (`cloudflare.config.ts`) — **never add `wrangler`, `wrangler.jsonc`, or `wrangler.toml`**.
 
