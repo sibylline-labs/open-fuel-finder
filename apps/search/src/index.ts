@@ -1,5 +1,23 @@
-import { Hera } from "@sibylline-labs/hera";
+import { WorkerEntrypoint } from "cloudflare:workers";
+import {
+  Hera,
+  HeraError,
+  type HeraRpcInvokeMeta,
+  type HeraRpcResult,
+  type HttpRpcReply,
+  type HttpRpcRequest,
+} from "@sibylline-labs/hera";
 import { defineDoor } from "@sibylline-labs/hera/v1/descriptors";
+import { ListingBatch, SERVICE, type ForecourtListing, type ShardLookup } from "./contract.ts";
+import { indexStations } from "./index-stations.ts";
+import { makeSearchRoutes } from "./routes.ts";
+import { SpatialTileIndex } from "./spatial-tile-index.ts";
+import { usNamespace } from "./us-namespace.ts";
+
+export { SpatialTileIndex };
+
+/** @pragma:obj srn:obj:fuel/listing#raw (entry) */
+export type RawForecourtListing = ForecourtListing;
 
 export const nearbyDoor = defineDoor({
   door: "srn:door:open-fuel-finder-search/nearby",
@@ -7,11 +25,50 @@ export const nearbyDoor = defineDoor({
   open: { because: "public OGL3 UK road fuel price and detour-adjusted savings search" },
 });
 
+export const indexDoor = defineDoor({
+  door: "srn:door:open-fuel-finder-search/index",
+  accepts: ["srn:obj:fuel/listing#raw"],
+  open: { because: "published forecourt prices, reachable only over the feed Worker's service binding" },
+});
+
+function shardsOf(ctx: ExecutionContext, env: object): ShardLookup {
+  const { SpatialTileIndex: own } = ctx.exports as unknown as {
+    readonly SpatialTileIndex: DurableObjectNamespace<SpatialTileIndex>;
+  };
+  const namespace = usNamespace(own, env);
+  return (key) => namespace.getByName(key);
+}
+
+/** The three `/v1/fuel` routes, for the gateway's service binding; pair it with `Hera.httpRpcClient`. */
+export class SearchEntrypoint extends WorkerEntrypoint<object> {
+  handle(input: HttpRpcRequest, meta?: HeraRpcInvokeMeta): Promise<HeraRpcResult<HttpRpcReply>> {
+    return Hera.httpRpcMethod("handle", {
+      service: SERVICE,
+      router: Hera.router(makeSearchRoutes(shardsOf(this.ctx, this.env))),
+    })(input, meta);
+  }
+}
+
+/** Where a feed sends the stations it has read, at most `MAX_LISTINGS` a call. */
+export class IndexEntrypoint extends WorkerEntrypoint<object> {
+  index(listings: readonly ForecourtListing[], meta?: HeraRpcInvokeMeta) {
+    return Hera.rpcMethod({
+      name: "index",
+      service: SERVICE,
+      input: ListingBatch,
+      handler: (batch) => indexStations(shardsOf(this.ctx, this.env), batch),
+    })(listings, meta);
+  }
+}
+
 export default Hera.worker(
   {
-    fetch() {
-      return Response.json({ ok: true, service: "open-fuel-finder-search", grades: ["E10", "E5", "B7_STANDARD", "B7_PREMIUM", "B10", "HVO"] });
+    fetch(request: Request): Response {
+      if (new URL(request.url).pathname === "/healthz") {
+        return Response.json({ ok: true, service: SERVICE });
+      }
+      return HeraError.toResponse(HeraError.notFound());
     },
   },
-  { service: "open-fuel-finder-search" },
+  { service: SERVICE },
 );
