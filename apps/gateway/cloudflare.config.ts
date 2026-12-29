@@ -1,0 +1,14 @@
+import { bindings, defineConfig } from "cf/config";
+
+export default defineConfig({
+  worker: {
+    name: "open-fuel-finder-gateway",
+    compatibilityDate: "2026-07-01",
+    entrypoint: "src/index.ts",
+    env: {
+      FEED_INGEST: bindings.worker({ worker: "open-fuel-finder-feed-ingest", exportName: "FeedIngestEntrypoint" }),
+      SEARCH: bindings.worker({ worker: "open-fuel-finder-search", exportName: "SearchEntrypoint" }),
+      AGGREGATOR: bindings.worker({ worker: "open-fuel-finder-aggregator", exportName: "AggregatorEntrypoint" }),
+    },
+  },
+});

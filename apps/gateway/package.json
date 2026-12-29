@@ -1,0 +1,9 @@
+{
+  "name": "@open-fuel-finder/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@open-fuel-finder/fuel-core": "workspace:*"
+  }
+}

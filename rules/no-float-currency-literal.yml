@@ -1,0 +1,12 @@
+id: no-float-currency-literal
+language: typescript
+severity: error
+message: "Never use floating-point division/multiplication by 100 on fuel prices or savings; compute pump prices in integer TenthsPpl and fill-up totals in integer Pence."
+files:
+  - "packages/fuel-core/src/**/*.ts"
+  - "apps/aggregator/src/**/*.ts"
+rule:
+  any:
+    - pattern: $AMT / 100
+    - pattern: $AMT * 0.01
+    - pattern: Math.round($AMT * 100)

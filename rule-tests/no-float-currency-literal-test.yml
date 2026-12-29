@@ -1,0 +1,7 @@
+id: no-float-currency-literal
+valid:
+  - "const deltaTenths = stationPpl - cheapestPpl;"
+  - "const fillPence = Math.floor((tenthsPpl * litres) / 10);"
+invalid:
+  - "const gbp = fillPence / 100;"
+  - "const pence = Math.round(gbp * 100);"
