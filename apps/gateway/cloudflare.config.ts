@@ -9,6 +9,8 @@ export default defineConfig({
       FEED_INGEST: bindings.worker({ worker: "open-fuel-finder-feed-ingest", exportName: "FeedIngestEntrypoint" }),
       SEARCH: bindings.worker({ worker: "open-fuel-finder-search", exportName: "SearchEntrypoint" }),
       AGGREGATOR: bindings.worker({ worker: "open-fuel-finder-aggregator", exportName: "AggregatorEntrypoint" }),
+      SNAPSHOT: bindings.worker({ worker: "open-fuel-finder-aggregator", exportName: "SnapshotEntrypoint" }),
+      AUDIT: bindings.worker({ worker: "open-fuel-finder-aggregator", exportName: "AuditEntrypoint" }),
     },
   },
 });

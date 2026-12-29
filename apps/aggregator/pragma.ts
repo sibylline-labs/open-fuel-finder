@@ -30,7 +30,7 @@ export default defineService("open-fuel-finder-aggregator", {
     audit: defineDoor({
       door: "srn:door:open-fuel-finder-aggregator/audit",
       entrypoint: "AuditEntrypoint",
-      accepts: ["srn:obj:fuel/query#raw"],
+      accepts: ["srn:obj:fuel/api-access#verified"],
       allowedCallers: ["open-fuel-finder-gateway"],
     }),
   },
