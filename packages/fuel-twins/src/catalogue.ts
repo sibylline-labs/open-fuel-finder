@@ -1,5 +1,5 @@
 /** Every suite with the bugs that must break it, for CI and the browser DST Seed Lab. */
-import { runDst, type DstMessage, type DstReport, type DstRunOptions, type DstSuite } from "@sibylline-labs/hera/testing/dst";
+import { runDst, type DstMessage, type DstReport, type DstRunOptions, type DstSuite } from "@sibylline-labs/hera/dst";
 import { makeBreachAuditSuite } from "./breach-suite.ts";
 import { makePriceConservationSuite } from "./conservation-suite.ts";
 import { makeMonotonicPriceSuite } from "./monotonic-suite.ts";

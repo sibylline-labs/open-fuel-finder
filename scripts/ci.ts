@@ -44,9 +44,9 @@ function checkRetiredAndScrub(): void {
   console.log("  OK: retired-configs & public-scrub");
 }
 
-function runStep(name: string, cmd: string[]): void {
+function runStep(name: string, cmd: string[], cwd = ROOT): void {
   console.log(`==> ${name}`);
-  const res = spawnSync(cmd[0]!, cmd.slice(1), { stdio: "inherit", cwd: ROOT });
+  const res = spawnSync(cmd[0]!, cmd.slice(1), { stdio: "inherit", cwd });
   if (res.status !== 0) {
     console.error(`Step "${name}" failed with exit code ${res.status ?? 1}`);
     process.exit(res.status ?? 1);
@@ -60,6 +60,7 @@ runStep("oxlint", ["bunx", "oxlint", "--deny-warnings"]);
 runStep("ast-grep", ["ast-grep", "scan"]);
 runStep("ast-grep-tests", ["ast-grep", "test", "--skip-snapshot-tests"]);
 runStep("pragma-lint", ["bunx", "pragma", "lint", ".", "--strict"]);
+runStep("web-build", ["bunx", "cf", "build"], join(ROOT, "apps/web"));
 runStep("test", ["bun", "test"]);
 runStep("threat-sim", ["bun", "run", "threat-sim"]);
 console.log("ALL CI GATES PASSED");

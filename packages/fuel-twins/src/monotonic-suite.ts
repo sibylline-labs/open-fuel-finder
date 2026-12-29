@@ -1,4 +1,4 @@
-import type { DstSuite } from "@sibylline-labs/hera/testing/dst";
+import type { DstSuite } from "@sibylline-labs/hera/dst";
 import { readQuotes, type Quote, type TwinBug, type TwinOutcome } from "./registry-twin.ts";
 import {
   acceptedArrivals,
