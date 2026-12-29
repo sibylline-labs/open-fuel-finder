@@ -20,6 +20,12 @@ export const TraderMandate = defineObject({
   states: { presented: "entry", verified: "minted" },
 });
 
+export const ApiAccess = defineObject({
+  id: "srn:obj:fuel/api-access",
+  domain: "fuel",
+  states: { presented: "entry", verified: "minted" },
+});
+
 export const SlaBreachEvent = defineObject({
   id: "srn:obj:fuel/breach-event",
   domain: "fuel",

@@ -36,7 +36,11 @@
       "name": "@open-fuel-finder/gateway",
       "version": "0.1.0",
       "dependencies": {
+        "@open-fuel-finder/aggregator": "workspace:*",
         "@open-fuel-finder/fuel-core": "workspace:*",
+      },
+      "devDependencies": {
+        "@open-fuel-finder/threat-sim": "workspace:*",
       },
     },
     "apps/search": {
@@ -59,6 +63,14 @@
     },
     "packages/fuel-twins": {
       "name": "@open-fuel-finder/fuel-twins",
+      "version": "0.1.0",
+      "dependencies": {
+        "@open-fuel-finder/aggregator": "workspace:*",
+        "@open-fuel-finder/fuel-core": "workspace:*",
+      },
+    },
+    "packages/threat-sim": {
+      "name": "@open-fuel-finder/threat-sim",
       "version": "0.1.0",
       "dependencies": {
         "@open-fuel-finder/aggregator": "workspace:*",
@@ -160,6 +172,8 @@
     "@open-fuel-finder/gateway": ["@open-fuel-finder/gateway@workspace:apps/gateway"],
 
     "@open-fuel-finder/search": ["@open-fuel-finder/search@workspace:apps/search"],
+
+    "@open-fuel-finder/threat-sim": ["@open-fuel-finder/threat-sim@workspace:packages/threat-sim"],
 
     "@open-fuel-finder/web": ["@open-fuel-finder/web@workspace:apps/web"],
 

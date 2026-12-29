@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@open-fuel-finder/aggregator": "workspace:*",
     "@open-fuel-finder/fuel-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@open-fuel-finder/threat-sim": "workspace:*"
   }
 }

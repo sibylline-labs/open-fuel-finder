@@ -31,7 +31,7 @@ export const snapshotDoor = defineDoor({
 
 export const auditDoor = defineDoor({
   door: "srn:door:open-fuel-finder-aggregator/audit",
-  accepts: ["srn:obj:fuel/query#raw"],
+  accepts: ["srn:obj:fuel/api-access#verified"],
 });
 
 function registryOf(ctx: ExecutionContext, env: object) {

@@ -26,6 +26,7 @@ Before writing code, read **[`NOTICE.md`](NOTICE.md)**, **[`DESIGN.md`](DESIGN.m
 ### Mandate (`@sibylline-labs/mandate`)
 * **Docs:** [https://docs.sibylline.group/mandate/](https://docs.sibylline.group/mandate/) · [Playground](https://docs.sibylline.group/mandate/playground/)
 * **Source:** [https://github.com/sibylline-labs/mandate](https://github.com/sibylline-labs/mandate)
+* **Rules:** Mandate proves that *some* passkey signed. Only `verifyMandate` in `apps/gateway`, which checks it against enrolled traders and their access tokens, may authorise a write to the aggregator.
 
 ---
 
@@ -44,9 +45,10 @@ Cloudflare Workers use the GA **`cf` CLI** (`cloudflare.config.ts`) — **never 
 
 1. **Integer tenths-of-a-penny (`TenthsPpl`) & integer pence (`Pence`) only:** Zero floating-point currency division/multiplication (`rules/no-float-currency-literal.yml` enforced by `ast-grep`). E.g. `142.7p/L` is stored as integer `1427` and formatted as `"0142.7000"` on the UK Fuel Finder API v1.3 wire.
 2. **Monotonic price ordering:** A stale or reordered EPOS/MFT submission must NEVER overwrite a newer `price_last_updated` timestamp.
-3. **Pure zero-I/O core:** `packages/fuel-core` and `packages/fuel-twins` never import `node:*` or `cloudflare:workers` so detour math, SLA auditing, and `HeraDst` simulations run identically in Workers, Bun CI, and the browser DST Seed Lab.
+3. **Pure zero-I/O core:** `packages/fuel-core`, `packages/fuel-twins` and `packages/threat-sim` never import `node:*` or `cloudflare:workers` so detour math, SLA auditing, and `HeraDst` simulations run identically in Workers, Bun CI, and the browser DST Seed Lab.
 4. **Honest detour economics:** Motorist recommendations account for round-trip detour fuel burn against fill-up litres, never misleading drivers to burn £2 of petrol to save £1.
 5. **Bilingual & accessible:** All UI in `apps/web` meets WCAG 2.2 AA and supports `en-GB` / `cy-GB`.
-6. **Supply-chain hardening:** Never weaken `.npmrc` or `bunfig.toml`.
+6. **Every guard has an attack:** A change to authentication, price rules or `pragma.ts` boundaries adds or updates a scenario in [`packages/threat-sim`](packages/threat-sim/README.md). Break the guard once and check that `bun run threat-sim` fails.
+7. **Supply-chain hardening:** Never weaken `.npmrc` or `bunfig.toml`.
 
 By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).

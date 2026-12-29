@@ -15,6 +15,7 @@
     "lint:rules": "ast-grep scan && ast-grep test --skip-snapshot-tests",
     "graph": "bunx pragma graph . --format mermaid",
     "test": "bun test",
+    "threat-sim": "bun scripts/threat-sim.ts",
     "dst:attest": "bun packages/fuel-twins/scripts/attest.ts"
   },
   "dependencies": {

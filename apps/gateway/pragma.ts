@@ -3,12 +3,21 @@ import { EdgeGateway } from "@sibylline-labs/pragma/arch";
 
 export default defineService("open-fuel-finder-gateway", {
   archetype: EdgeGateway,
-  keys: [defineKey({ name: "SESSION_SIGNING_KEY", category: "signing" })],
+  keys: [
+    defineKey({ name: "SESSION_SIGNING_KEY", category: "signing" }),
+    defineKey({ name: "OAUTH_CLIENTS", category: "auth" }),
+    defineKey({ name: "MFT_TRADERS", category: "auth" }),
+  ],
   doors: {
     api: defineDoor({
       door: "srn:door:open-fuel-finder-gateway/api",
       exposure: "public",
-      accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented"],
+      accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented", "srn:obj:fuel/api-access#presented"],
+    }),
+    mcp: defineDoor({
+      door: "srn:door:open-fuel-finder-gateway/mcp",
+      exposure: "public",
+      accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented", "srn:obj:fuel/api-access#presented"],
     }),
   },
   clients: {
@@ -26,6 +35,16 @@ export default defineService("open-fuel-finder-gateway", {
       to: "srn:door:open-fuel-finder-aggregator/submit",
       via: "binding",
       entrypoint: "AggregatorEntrypoint",
+    }),
+    snapshot: defineClient({
+      to: "srn:door:open-fuel-finder-aggregator/snapshot",
+      via: "binding",
+      entrypoint: "SnapshotEntrypoint",
+    }),
+    audit: defineClient({
+      to: "srn:door:open-fuel-finder-aggregator/audit",
+      via: "binding",
+      entrypoint: "AuditEntrypoint",
     }),
   },
 });

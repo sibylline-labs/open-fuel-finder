@@ -1,39 +1,25 @@
 import * as Effect from "effect/Effect";
-import { Hera, HeraError } from "@sibylline-labs/hera";
-import { defineClient, defineDoor, defineTransition } from "@sibylline-labs/hera/v1/descriptors";
+import { Hera, HeraError, resolveRequestId } from "@sibylline-labs/hera";
+import { defineClient, defineDoor } from "@sibylline-labs/hera/v1/descriptors";
+import { SERVICE, type GatewayEnv } from "./env.ts";
+import { serveMcp } from "./mcp.ts";
+import { makeRoutes } from "./routes.ts";
 
-export interface GatewayEnv {
-  /** @pragma:key srn:secret:open-fuel-finder-gateway/SESSION_SIGNING_KEY */
-  readonly SESSION_SIGNING_KEY: string;
-  readonly FEED_INGEST: Fetcher;
-  readonly SEARCH: Fetcher;
-  readonly AGGREGATOR: Fetcher;
-}
+export type { GatewayEnv } from "./env.ts";
 
 /** @pragma:obj srn:obj:fuel/query#raw (entry) */
 export type RawFuelQuery = unknown;
 
-/** @pragma:obj srn:obj:fuel/mandate#presented (entry) */
-export type PresentedTraderMandate = unknown;
-
-/** @pragma:obj srn:obj:fuel/mandate#verified (minted: open-fuel-finder-gateway) */
-export interface VerifiedTraderMandate {
-  readonly mandateId: string;
-  readonly nodeId: string;
-  readonly maxPplTenths: number;
-}
-
 export const apiDoor = defineDoor({
   door: "srn:door:open-fuel-finder-gateway/api",
-  accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented", "srn:obj:fuel/breach-event#raw"],
-  open: { because: "public UK Fuel Finder API v1.3, motorist search, feed status, and MFT Mandate submission entrypoint" },
+  accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented", "srn:obj:fuel/api-access#presented", "srn:obj:fuel/breach-event#raw"],
+  open: { because: "public motorist search and token route; v1.3 pages need a bearer token, and trader writes a token and a Mandate" },
 });
 
-export const verifyMandate = defineTransition({
-  name: "verify-mandate",
-  from: ["srn:obj:fuel/mandate#presented"],
-  to: "srn:obj:fuel/mandate#verified",
-  anchor: { srn: "srn:secret:open-fuel-finder-gateway/SESSION_SIGNING_KEY" },
+export const mcpDoor = defineDoor({
+  door: "srn:door:open-fuel-finder-gateway/mcp",
+  accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented", "srn:obj:fuel/api-access#presented"],
+  open: { because: "public fuel search tools; late reports need a bearer token, and price submission a token and a Mandate" },
 });
 
 export const feedIngestClient = defineClient({
@@ -51,38 +37,54 @@ export const aggregatorClient = defineClient({
   in: ["srn:obj:fuel/mandate#verified"],
 });
 
+export const snapshotClient = defineClient({
+  to: "srn:door:open-fuel-finder-aggregator/snapshot",
+  in: ["srn:obj:fuel/query#raw"],
+});
+
+export const auditClient = defineClient({
+  to: "srn:door:open-fuel-finder-aggregator/audit",
+  in: ["srn:obj:fuel/api-access#verified"],
+});
+
 const SEARCH_PATHS: ReadonlySet<string> = new Set(["/v1/fuel/nearby", "/v1/fuel/along-route", "/v1/fuel/spreads"]);
 
-const forwardSearch = (request: Request, search: Fetcher) =>
+const forwardSearch = (request: Request, search: GatewayEnv["SEARCH"]) =>
   Effect.runPromise(
     Hera.httpRpcClient(search, { service: "open-fuel-finder-search" })
       .fetch(request)
       .pipe(Effect.catch((error) => Effect.succeed(HeraError.toResponse(error)))),
   );
 
+const notFound = () =>
+  Response.json(
+    {
+      service: SERVICE,
+      notice: "Open Fuel Finder reference gateway (DESNZ ocds-h6vhtk-06e122). See NOTICE.md.",
+    },
+    { status: 404 },
+  );
+
 export default Hera.worker<GatewayEnv, { fetch(req: Request, env: GatewayEnv): Response | Promise<Response> }>(
   {
     fetch(request, env) {
-      const url = new URL(request.url);
-      if (url.pathname === "/healthz") {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/healthz") {
         return Response.json({
           ok: true,
-          service: "open-fuel-finder-gateway",
+          service: SERVICE,
           signingConfigured: Boolean(env.SESSION_SIGNING_KEY),
           feedIngestBound: Boolean(env.FEED_INGEST),
           searchBound: Boolean(env.SEARCH),
           aggregatorBound: Boolean(env.AGGREGATOR),
         });
       }
-      if (SEARCH_PATHS.has(url.pathname)) return forwardSearch(request, env.SEARCH);
-      return Response.json(
-        {
-          service: "open-fuel-finder-gateway",
-          notice: "Open Fuel Finder reference gateway (DESNZ ocds-h6vhtk-06e122). See NOTICE.md.",
-        },
-        { status: 404 },
-      );
+      if (SEARCH_PATHS.has(pathname)) return forwardSearch(request, env.SEARCH);
+      if (pathname === "/mcp") return serveMcp(request, env);
+      return Hera.router(makeRoutes(env), { notFound })(request, {
+        heraCtx: { requestId: resolveRequestId(request, undefined, "external") },
+      });
     },
   },
-  { service: "open-fuel-finder-gateway" },
+  { service: SERVICE },
 );
