@@ -48,6 +48,7 @@ export type ForecourtListing = typeof ForecourtListing.Type;
 
 export const MAX_LISTINGS = 500;
 export const ListingBatch = Schema.Array(ForecourtListing).check(Schema.isMaxLength(MAX_LISTINGS));
+export const RemovalBatch = Schema.Array(text(128)).check(Schema.isMaxLength(MAX_LISTINGS));
 
 /** A station selling the fuel that was asked for. */
 export interface PricedStation {
@@ -63,13 +64,30 @@ export interface PricedStation {
   readonly priceLastUpdatedIso: string;
 }
 
-/** Each station is held twice: by its map tile for searches, and by its region for spreads. */
-export type ShardKey = TileKey | `region:${UkRegion}`;
+/**
+ * Each station is held twice: by its map tile for searches, and by its region for spreads. A
+ * directory shard remembers which two, so a station that moves or closes can be taken out of them.
+ */
+export type ShardKey = TileKey | `region:${UkRegion}` | `directory:${number}`;
+export const DIRECTORY_SHARDS = 16;
+
+/** Where one station is held. `region` is null when its postcode district is unknown. */
+export interface Placement {
+  readonly nodeId: string;
+  readonly tile: TileKey;
+  readonly region: UkRegion | null;
+  /** The newest price time of the listing that put it there. */
+  readonly updatedMs: number;
+}
 
 /** The RPC surface of one `SpatialTileIndex` object. */
 export interface Shard {
   upsert(listings: readonly ForecourtListing[]): Promise<HeraRpcResult<{ readonly pricesChanged: number }>>;
   stations(query: { readonly fuel: FuelGrade }): Promise<HeraRpcResult<readonly PricedStation[]>>;
   samples(query: { readonly fuel: FuelGrade }): Promise<HeraRpcResult<readonly PriceSample[]>>;
+  remove(nodeIds: readonly string[]): Promise<HeraRpcResult<{ readonly removed: number }>>;
+  placements(nodeIds: readonly string[]): Promise<HeraRpcResult<readonly Placement[]>>;
+  /** Records each placement, or forgets the station when given only its id. */
+  place(changes: readonly (Placement | string)[]): Promise<HeraRpcResult<void>>;
 }
 export type ShardLookup = (key: ShardKey) => Shard;

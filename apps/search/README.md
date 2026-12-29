@@ -20,10 +20,12 @@ Finds the pump that costs least once the fuel burned getting there is counted, a
 
 ## Adding stations
 
-`IndexEntrypoint.index` takes up to 500 stations a call. A price is replaced only by a newer one, so a batch can be sent again safely.
+`IndexEntrypoint.index` takes up to 500 stations a call. A price is replaced only by a newer one, so a batch can be sent again safely. A station whose location moved is taken out of its old map tile and region.
+
+`IndexEntrypoint.remove` takes up to 500 station ids a call and takes those stations out of every search and spread. Use it for stations a feed reports closed.
 
 ## Data
 
-Each station is held by a `SpatialTileIndex` Durable Object for its half-degree map tile, and by another for its region. Postcode district centres come from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Each station is held by a `SpatialTileIndex` Durable Object for its half-degree map tile, and by another for its region. Directory objects record which two, so it can be moved or removed. Postcode district centres come from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 Local `workerd` has no Durable Object jurisdictions, so set `HERA_LOCAL_WORKERD=1` in development only.

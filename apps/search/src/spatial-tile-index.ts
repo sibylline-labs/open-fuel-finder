@@ -3,7 +3,15 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Hera } from "@sibylline-labs/hera";
 import { segmentOf, tenthsPpl, UK_REGIONS } from "@open-fuel-finder/fuel-core";
-import { FuelQuery, ListingBatch, type PricedStation, type Shard, type ShardKey } from "./contract.ts";
+import {
+  FuelQuery,
+  ListingBatch,
+  RemovalBatch,
+  type Placement,
+  type PricedStation,
+  type Shard,
+  type ShardKey,
+} from "./contract.ts";
 
 const SHARD = "spatial-tile-index";
 
@@ -36,8 +44,15 @@ function toStation(row: typeof StationRow.Type): PricedStation {
 }
 
 function isShardKey(name: string): name is ShardKey {
-  return /^tile:-?\d+:-?\d+$/.test(name) || UK_REGIONS.some((region) => name === `region:${region}`);
+  return /^(tile:-?\d+:-?\d+|directory:\d+)$/.test(name) || UK_REGIONS.some((region) => name === `region:${region}`);
 }
+
+const PlacementRow = Schema.Struct({
+  node_id: Schema.String,
+  tile: Schema.String,
+  region: Schema.NullOr(Schema.String),
+  updated_ms: Schema.Int,
+});
 
 /**
  * The stations of one map tile or one region. Public data that belongs to no organisation, so it is
@@ -70,6 +85,18 @@ export class SpatialTileIndex
             price_tenths_ppl INTEGER NOT NULL,
             updated_ms INTEGER NOT NULL,
             PRIMARY KEY (fuel, node_id)
+          ) WITHOUT ROWID`,
+        ],
+      },
+      {
+        version: 2,
+        name: "002_placements",
+        sql: [
+          `CREATE TABLE placements (
+            node_id TEXT PRIMARY KEY,
+            tile TEXT NOT NULL,
+            region TEXT,
+            updated_ms INTEGER NOT NULL
           ) WITHOUT ROWID`,
         ],
       },
@@ -126,6 +153,73 @@ export class SpatialTileIndex
           return { pricesChanged };
         }),
     })(listings);
+  }
+
+  remove(nodeIds: readonly string[]) {
+    const { db } = this;
+    return Hera.rpcMethod({
+      name: "remove",
+      service: SHARD,
+      input: RemovalBatch,
+      handler: (ids) =>
+        db.transactSync(function* (tx) {
+          let removed = 0;
+          for (const nodeId of ids) {
+            yield* tx.exec("DELETE FROM prices WHERE node_id = ?", [nodeId]);
+            const { rows } = yield* tx.exec("DELETE FROM stations WHERE node_id = ? RETURNING node_id", [nodeId]);
+            removed += rows.length;
+          }
+          return { removed };
+        }),
+    })(nodeIds);
+  }
+
+  placements(nodeIds: readonly string[]) {
+    return Hera.rpcMethod({
+      name: "placements",
+      service: SHARD,
+      input: RemovalBatch,
+      handler: (ids) => {
+        if (!this.isInitialized()) return Effect.succeed([]);
+        const rows = this.db.query(
+          "SELECT * FROM placements WHERE node_id IN (SELECT value FROM json_each(?))",
+          [JSON.stringify(ids)],
+          PlacementRow,
+        );
+        return Effect.map(rows, (found) =>
+          found.map(
+            (row) =>
+              ({
+                nodeId: row.node_id,
+                tile: row.tile as Placement["tile"],
+                region: row.region as Placement["region"],
+                updatedMs: row.updated_ms,
+              }) satisfies Placement,
+          ),
+        );
+      },
+    })(nodeIds);
+  }
+
+  place(changes: readonly (Placement | string)[]) {
+    const { db } = this;
+    return Hera.rpcMethod({
+      name: "place",
+      service: SHARD,
+      handler: () =>
+        db.transactSync(function* (tx) {
+          for (const change of changes) {
+            if (typeof change === "string") {
+              yield* tx.exec("DELETE FROM placements WHERE node_id = ?", [change]);
+              continue;
+            }
+            yield* tx.exec(
+              "INSERT OR REPLACE INTO placements VALUES (?, ?, ?, ?)",
+              [change.nodeId, change.tile, change.region, change.updatedMs],
+            );
+          }
+        }),
+    })();
   }
 
   stations(query: FuelQuery) {

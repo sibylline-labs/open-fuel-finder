@@ -42,6 +42,7 @@ function makeWorker() {
   return {
     objects,
     index: (listings: readonly ForecourtListing[]) => feed.index(listings),
+    remove: (nodeIds: readonly string[]) => feed.remove(nodeIds),
     async get(path: string) {
       const result = await search.handle({
         url: `https://search.test${path}`,
@@ -136,6 +137,21 @@ describe("search worker", () => {
       spreadPencePerFill: 1760,
     });
     expect(body.uk).toMatchObject({ spreadTenthsPpl: 330, supermarket: { stations: 2 } });
+  });
+
+  // admits: integration: placement bookkeeping across directory, tile and region objects
+  test("takes closed and moved stations out of the places they were", async () => {
+    const worker = makeWorker();
+    const shut = listing("shut", [51.48, -3.18], 1400);
+    await worker.index([shut, listing("mover", [51.48, -3.18], 1400)]);
+    await worker.index([listing("mover", [53.48, -2.24], 1400, { postcode: "M1 1AE" })]);
+    expect(await worker.remove(["shut", "never-seen"])).toMatchObject({ ok: true, value: { removed: 1 } });
+
+    expect(ids((await worker.get("/v1/fuel/nearby?near=51.48,-3.18&fuel=E10")).body)).toEqual([]);
+    const wales = await worker.get("/v1/fuel/spreads?fuel=E10&region=wales");
+    expect(wales.body.regions).toMatchObject([{ supermarket: { stations: 0 }, motorway: { stations: 0 } }]);
+    expect(JSON.stringify(wales.body.regions)).not.toContain("1400");
+    expect(ids((await worker.get("/v1/fuel/nearby?near=53.48,-2.24&fuel=E10")).body)).toEqual(["mover"]);
   });
 
   // admits: integration: public reads of empty places must not allocate a database for each tile.

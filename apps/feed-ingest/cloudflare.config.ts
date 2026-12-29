@@ -8,6 +8,7 @@ export default defineConfig({
     workersDev: false,
     previewUrls: false,
     env: {
+      SEARCH_INDEX: bindings.worker({ worker: "open-fuel-finder-search", exportName: "IndexEntrypoint" }),
       FUEL_EVENTS: bindings.queue({ name: "fuel-events" }),
       FEED_LEDGER: bindings.durableObject({ worker: "open-fuel-finder-feed-ingest", exportName: "FeedLedger" }),
     },

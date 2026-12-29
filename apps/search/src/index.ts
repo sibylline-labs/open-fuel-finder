@@ -8,8 +8,8 @@ import {
   type HttpRpcRequest,
 } from "@sibylline-labs/hera";
 import { defineDoor } from "@sibylline-labs/hera/v1/descriptors";
-import { ListingBatch, SERVICE, type ForecourtListing, type ShardLookup } from "./contract.ts";
-import { indexStations } from "./index-stations.ts";
+import { ListingBatch, RemovalBatch, SERVICE, type ForecourtListing, type ShardLookup } from "./contract.ts";
+import { indexStations, removeStations } from "./index-stations.ts";
 import { makeSearchRoutes } from "./routes.ts";
 import { SpatialTileIndex } from "./spatial-tile-index.ts";
 import { usNamespace } from "./us-namespace.ts";
@@ -58,6 +58,16 @@ export class IndexEntrypoint extends WorkerEntrypoint<object> {
       input: ListingBatch,
       handler: (batch) => indexStations(shardsOf(this.ctx, this.env), batch),
     })(listings, meta);
+  }
+
+  /** For stations a feed reports closed. */
+  remove(nodeIds: readonly string[], meta?: HeraRpcInvokeMeta) {
+    return Hera.rpcMethod({
+      name: "remove",
+      service: SERVICE,
+      input: RemovalBatch,
+      handler: (batch) => removeStations(shardsOf(this.ctx, this.env), batch),
+    })(nodeIds, meta);
   }
 }
 
