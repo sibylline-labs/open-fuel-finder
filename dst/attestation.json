@@ -1,0 +1,19 @@
+{
+  "schema": "dst-attestation@1",
+  "commitSha": "caa53d84332759c0797349d51fc4978de392a3d9",
+  "suiteHash": "ac4a3cb7993d755fd4d6ee1c825e615da09df6a13f1d820bc981fce38f9bcc93",
+  "results": [
+    {
+      "obligationId": "1cd8559ed2b26243daf77d8439c0ae833eb9bcb12f81fc7fbd1c3cdb46114beb",
+      "kind": "value-conservation",
+      "status": "pass",
+      "seedsRun": 1000,
+      "seedRange": {
+        "start": 1,
+        "count": 1000
+      },
+      "regressionSeedsPassed": [],
+      "durationMs": 558
+    }
+  ]
+}
