@@ -19,7 +19,7 @@ Both kinds are defined in [`src/events.ts`](src/events.ts). Delivery is at least
 
 ## State
 
-`FeedLedger` is a Durable Object per source, pinned to US jurisdiction. It commits new prices, the events they raise and the poll cursor in one transaction, and an outbox delivers the events. Local `workerd` does not implement jurisdictions, so polling needs a deployed Worker; the tests cover it in memory.
+`FeedLedger` is a Durable Object per source, pinned to US jurisdiction. It commits new prices, the events they raise and the poll cursor in one transaction, and an outbox delivers the events. Local `workerd` does not implement jurisdictions, so set `HERA_LOCAL_WORKERD=1` when running there.
 
 ## Attribution
 

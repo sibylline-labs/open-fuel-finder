@@ -16,6 +16,7 @@ import {
   type Pull,
   type UpstreamOptions,
 } from "./upstream.ts";
+import { usNamespace } from "./us-namespace.ts";
 
 export const SERVICE = "open-fuel-finder-feed-ingest";
 
@@ -49,7 +50,7 @@ export function activeSources(credentials: CredentialState): readonly string[] {
 }
 
 export const ledgerFor = (env: FeedIngestEnv, source: string) =>
-  Hera.rpcClient(() => env.FEED_LEDGER.jurisdiction("us").getByName(source), { service: "feed-ledger" });
+  Hera.rpcClient(() => usNamespace(env.FEED_LEDGER, env).getByName(source), { service: "feed-ledger" });
 
 export function effectiveStartFor(cursor: PollCursor | null, nowMs: number): number | null {
   if (cursor === null || nowMs - cursor.baselineAtMs >= BASELINE_EVERY_MS) return null;
