@@ -19,7 +19,7 @@
 | **Detour-Adjusted Cheapest Finder** | Real motorist economics (fuel burned on detour vs tank fill size) | Pure integer math (`TenthsPpl` + `Pence`) ranking stations by **true net savings** after detour distance and tank litres |
 | **Deterministic Proofs (DST)** | [`@sibylline-labs/hera/testing/dst`](https://docs.sibylline.group/hera/) | Seeded simulation proving out-of-order trader pushes NEVER overwrite newer prices, duplicate retries are idempotent, and zero >30-min SLA breaches are dropped |
 | **Agent-Native `/mcp` Front Door** | Streamable HTTP MCP + [`@sibylline-labs/mandate`](https://docs.sibylline.group/mandate/) | `fuel_find_cheapest`, `fuel_detour_savings`, `fuel_motorway_spread`, `fuel_cma_compliance_report`, and `fuel_submit_mft_price` tools for motorists, satnavs, regulators, traders, and AI agents ([`apps/gateway`](apps/gateway/README.md)) |
-| **Adversarial Threat Simulation** | [`packages/threat-sim`](packages/threat-sim/README.md), run by `bun run ci` | Forged trader mandates, stale-price rollback, `9999.9p` pump poison, float drift, and Pragma boundary erosion, each attacked against the real Workers and refused |
+| **Adversarial Threat Simulation** | [`packages/threat-sim`](packages/threat-sim/README.md), run by `bun run ci` | Forged trader mandates, missing or borrowed access tokens, stale-price rollback, `9999.9p` pump poison, float drift, and Pragma boundary erosion, each attacked against the real Workers and refused |
 
 ---
 

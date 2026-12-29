@@ -1,4 +1,4 @@
-/** Checks that a trader signed for exactly what a request does. */
+/** Checks that a trader sent a request, and signed for exactly what it does. */
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -15,8 +15,9 @@ import {
   verifyHttpRequest,
 } from "@sibylline-labs/mandate";
 import { FUEL_MANDATES, publishScope } from "@open-fuel-finder/fuel-core";
-import { readTraders } from "./enrolment.ts";
+import { readTraders, WRITE_SCOPE } from "./enrolment.ts";
 import type { GatewayEnv } from "./env.ts";
+import { verifyAccess } from "./oauth.ts";
 
 /** @pragma:obj srn:obj:fuel/mandate#presented (entry) */
 export type PresentedTraderMandate = HttpRpcRequest;
@@ -53,20 +54,27 @@ const decodeSigner = Schema.decodeUnknownResult(
 /**
  * Answers one mandate per forecourt and cap the request relies on, or refuses the whole request.
  *
- * Mandate proves that some passkey signed the chain and that the chain's last key signed this
- * request. Whose passkey it is, and which forecourts it may speak for, is known only from
- * `MFT_TRADERS`, so a proof is looked up there before it is believed.
+ * Both an access token and a mandate are needed, and they must belong to one trader. Mandate proves
+ * that some passkey signed the chain and that the chain's last key signed this request. Whose
+ * passkey it is, and which forecourts it may speak for, is known only from `MFT_TRADERS`, so a
+ * proof is looked up there before it is believed.
  */
 export const verifyMandate = verifier(
   {
     name: "verify-mandate",
     from: ["srn:obj:fuel/mandate#presented"],
     to: "srn:obj:fuel/mandate#verified",
-    anchor: { srn: "srn:secret:open-fuel-finder-gateway/MFT_TRADERS" },
+    anchor: {
+      allOf: [
+        { srn: "srn:secret:open-fuel-finder-gateway/SESSION_SIGNING_KEY" },
+        { srn: "srn:secret:open-fuel-finder-gateway/MFT_TRADERS" },
+      ],
+    },
   },
   (env: GatewayEnv, presented: PresentedTraderMandate, needs: readonly AuthorityNeed[]) =>
     Effect.gen(function* () {
       const headers = new Headers(presented.headers.map(([name, value]): [string, string] => [name, value]));
+      const access = yield* verifyAccess(env, headers.get("authorization"), WRITE_SCOPE);
       const header = headers.get(MANDATE_PROOF_HEADER);
       if (header === null) return yield* refuse("missing_proof");
       const proof = decodeProofHeader(header, DEFAULT_MAX_PROOF_HEADER_BYTES);
@@ -75,6 +83,7 @@ export const verifyMandate = verifier(
       const { x, y } = signer.success.root.public_key_jwk;
       const trader = (yield* readTraders(env)).find(({ publicKey }) => publicKey.x === x && publicKey.y === y);
       if (trader === undefined) return yield* refuse("unknown_trader");
+      if (trader.clientId !== access.clientId) return yield* refuse("token_of_another_client");
 
       const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
       const verified = yield* Effect.promise(() =>

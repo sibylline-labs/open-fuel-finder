@@ -10,6 +10,7 @@ import {
   report,
   toolRequest,
   withMandate,
+  withToken,
 } from "@open-fuel-finder/threat-sim";
 import { makeStack } from "./harness.ts";
 
@@ -22,9 +23,10 @@ const client = (clientId: string, scopes: readonly string[]) => ({
   scopes,
 });
 const RECIPIENT = client("recipient", ["fuelfinder.read"]);
+const TRADER = client("trader", ["fuelfinder.write"]);
 const REGULATOR = client("regulator", ["fuelfinder.read", "fuelfinder.audit"]);
 
-const secrets = (clients: readonly object[] = [RECIPIENT, REGULATOR], traders: readonly object[] = []) => ({
+const secrets = (clients: readonly object[] = [RECIPIENT, REGULATOR, TRADER], traders: readonly object[] = []) => ({
   SESSION_SIGNING_KEY,
   OAUTH_CLIENTS: JSON.stringify(clients),
   MFT_TRADERS: JSON.stringify(traders),
@@ -153,17 +155,18 @@ test("clients of the current and the older MCP versions reach the same tools", a
 
 // admits: integration: a late price travels from a signed report to the regulator, and to nobody else
 test("late reports are listed for the regulator alone", async () => {
-  const trader = await makeTrader([OWN, node("b")]);
+  const trader = await makeTrader(TRADER.clientId, [OWN, node("b")]);
   const key = await makeRequestKey();
   const stack = makeStack(secrets(undefined, [trader.enrolment]));
   const mandate = await trader.sign({ scopes: [publishScope(OWN, 2000)], key });
+  const token = (await bearerFor(stack, "trader")).slice("Bearer ".length);
   const registration = new Request(`${ORIGIN}/v1/mft/forecourts`, {
     method: "PUT",
     body: JSON.stringify({
       forecourts: [{ ...UK_SEED_PACK[0], nodeId: OWN, prices: undefined, closure: "open" }],
     }),
   });
-  expect((await stack.gateway(await withMandate(registration, mandate, key))).status).toBe(200);
+  expect((await stack.gateway(withToken(await withMandate(registration, mandate, key), token))).status).toBe(200);
 
   const late = async (headers: Record<string, string> = {}) =>
     ((await (await stack.gateway(toolRequest("fuel_cma_compliance_report", {}, headers))).json()) as {
@@ -182,7 +185,7 @@ test("late reports are listed for the regulator alone", async () => {
   Date.now = () => realNow() + 45 * 60_000;
   try {
     const slow = report(1427, { minutesAgo: 44 });
-    const reply = await stack.gateway(await withMandate(pricesRequest([slow]), mandate, key));
+    const reply = await stack.gateway(withToken(await withMandate(pricesRequest([slow]), mandate, key), token));
     expect(((await reply.json()) as { outcomes: object[] }).outcomes).toEqual([
       { outcome: "published", lateMinutes: expect.any(Number) },
     ]);

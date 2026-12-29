@@ -3,19 +3,19 @@ import { publishScope } from "@open-fuel-finder/fuel-core";
 import { describeReply, describeToolReply } from "./replies.ts";
 import type { Scenario } from "./scenario.ts";
 import { delegate, makeRequestKey, makeTrader, withMandate, type RequestKey } from "./trader.ts";
-import { CAP, makeWorld, OWN, pricesRequest, report, RIVAL, toolRequest, UNSIGNED } from "./world.ts";
+import { CAP, CLIENTS, makeWorld, OWN, pricesRequest, report, RIVAL, toolRequest, UNSIGNED } from "./world.ts";
 
 const TOOL = "fuel_submit_mft_price";
 
 export const forgedMandate: Scenario = {
   id: "forged-mandate",
-  title: "A price needs a mandate its own trader signed, for that forecourt, price and request",
+  title: "Even with a good token, a price needs a mandate its own trader signed, for that forecourt, price and request",
   async run(host, { control, attack }) {
     const world = await makeWorld(host.start);
-    const { trader, key, mandate, gateway, aggregatorWrites } = world;
-    const [stranger, till, thief] = [await makeTrader([OWN], trader.memberId), await makeRequestKey(), await makeRequestKey()];
+    const { trader, key, mandate, asTrader, aggregatorWrites } = world;
+    const [stranger, till, thief] = [await makeTrader(CLIENTS.trader, [OWN], trader.memberId), await makeRequestKey(), await makeRequestKey()];
     const send = async (proof: MandateOfflineProof, by: RequestKey, request = pricesRequest([report(1400)]), iat?: number) =>
-      gateway(await withMandate(request, proof, by, iat));
+      asTrader(await withMandate(request, proof, by, iat));
 
     control("the trader's own price", "200 published", await describeReply(await world.submit(report(1427))));
     const forTill = await delegate(mandate, key, { scopes: [publishScope(OWN, 1500)], cnf: { jwk: till.jwk } });
@@ -36,7 +36,7 @@ export const forgedMandate: Scenario = {
     const both = await trader.sign({ scopes: [publishScope(OWN, CAP), publishScope(RIVAL, CAP)], key });
     const swapped = await withMandate(pricesRequest([report(1400)]), mandate, key);
     const refusals: readonly (readonly [string, string, () => Promise<Response>])[] = [
-      ["no mandate at all", "missing_proof", () => gateway(pricesRequest([report(1400)]))],
+      ["no mandate at all", "missing_proof", () => asTrader(pricesRequest([report(1400)]))],
       ["a stranger's passkey under the trader's name", "unknown_trader", () => send(forged, thief)],
       [
         "a stranger's signature under the trader's public key",
@@ -48,14 +48,14 @@ export const forgedMandate: Scenario = {
       [
         "a price changed after signing",
         "pop_body_mismatch",
-        () => gateway(new Request(swapped.url, { method: "POST", headers: swapped.headers, body: '{"reports":[' + JSON.stringify(report(1999)) + "]}" })),
+        () => asTrader(new Request(swapped.url, { method: "POST", headers: swapped.headers, body: '{"reports":[' + JSON.stringify(report(1999)) + "]}" })),
       ],
       [
         "a signature lifted from another route",
         "pop_request_mismatch",
         async () => {
           const { headers } = await withMandate(toolRequest(TOOL, { reports: [report(1400)] }), mandate, key);
-          return gateway(new Request(pricesRequest([report(1400)]), { headers }));
+          return asTrader(new Request(pricesRequest([report(1400)]), { headers }));
         },
       ],
       [

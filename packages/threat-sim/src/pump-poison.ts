@@ -12,7 +12,7 @@ export const pumpPoison: Scenario = {
   title: "A 9999.9p slip of the finger is stopped at every layer",
   async run(host, { control, attack }) {
     const world = await makeWorld(host.start);
-    const { gateway, mandate, key, aggregatorWrites } = world;
+    const { asTrader, mandate, key, aggregatorWrites } = world;
     control("a real price", "200 published", await describeReply(await world.submit(report(1427))));
     control("142.7p in a v1.3 page", "1427", String(parsePumpPrice("0142.7000")));
 
@@ -22,13 +22,13 @@ export const pumpPoison: Scenario = {
     attack(
       "over MCP",
       "tool error invalid arguments",
-      await describeToolReply(await gateway(await withMandate(tool, mandate, key))),
+      await describeToolReply(await asTrader(await withMandate(tool, mandate, key))),
     );
     const boundless = await world.trader.sign({ scopes: [publishScope(OWN, POISON)], key });
     attack(
       "a mandate signed for 9999.9p",
       "403 scope_unregistered",
-      await describeReply(await gateway(await withMandate(pricesRequest([report(1427)]), boundless, key))),
+      await describeReply(await asTrader(await withMandate(pricesRequest([report(1427)]), boundless, key))),
     );
     attack("calls that reached the aggregator", "0", String(aggregatorWrites() - writesBefore));
 

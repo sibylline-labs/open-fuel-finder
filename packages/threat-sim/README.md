@@ -9,6 +9,7 @@ bun run threat-sim
 | Scenario | What it tries |
 |---|---|
 | `forged-mandate` | invented, altered, copied, expired and out-of-scope trader mandates, over REST and MCP. None may reach the aggregator |
+| `tokenless-mandate` | a good mandate with no access token, a forged one, a read-only one or a rival's. None may reach the aggregator |
 | `stale-rollback` | putting an old price back with late, repeated, conflicting and future-dated reports |
 | `pump-poison` | publishing 9999.9p through the gateway, and past it |
 | `float-drift` | fractional prices on the wire, and floating point in the source |

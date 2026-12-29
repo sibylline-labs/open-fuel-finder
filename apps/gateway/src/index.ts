@@ -13,13 +13,13 @@ export type RawFuelQuery = unknown;
 export const apiDoor = defineDoor({
   door: "srn:door:open-fuel-finder-gateway/api",
   accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented", "srn:obj:fuel/api-access#presented", "srn:obj:fuel/breach-event#raw"],
-  open: { because: "public motorist search and token route; v1.3 pages need a bearer token and trader writes a Mandate" },
+  open: { because: "public motorist search and token route; v1.3 pages need a bearer token, and trader writes a token and a Mandate" },
 });
 
 export const mcpDoor = defineDoor({
   door: "srn:door:open-fuel-finder-gateway/mcp",
   accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented", "srn:obj:fuel/api-access#presented"],
-  open: { because: "public fuel search tools; late reports need a bearer token and price submission a Mandate" },
+  open: { because: "public fuel search tools; late reports need a bearer token, and price submission a token and a Mandate" },
 });
 
 export const feedIngestClient = defineClient({

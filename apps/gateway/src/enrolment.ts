@@ -10,9 +10,11 @@ import type { GatewayEnv } from "./env.ts";
 
 /** Reads published prices and forecourts. */
 export const READ_SCOPE = FUEL_FINDER_V1_3.scope;
+/** Sends forecourts and prices, together with a Mandate. */
+export const WRITE_SCOPE = "fuelfinder.write";
 /** Reads late price reports, which name traders. */
 export const AUDIT_SCOPE = "fuelfinder.audit";
-export const ApiScope = Schema.Literals([READ_SCOPE, AUDIT_SCOPE]);
+export const ApiScope = Schema.Literals([READ_SCOPE, WRITE_SCOPE, AUDIT_SCOPE]);
 export type ApiScope = typeof ApiScope.Type;
 
 const text = (max: number) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(max));
@@ -28,6 +30,8 @@ const ApiClient = Schema.Struct({
 export type ApiClient = typeof ApiClient.Type;
 
 const Trader = Schema.Struct({
+  /** The API client the trader's access tokens are issued to. */
+  clientId: ApiClient.fields.clientId,
   /** The `member_id` the trader signs its mandates as. */
   memberId: text(128),
   /** The passkey that signs them. */

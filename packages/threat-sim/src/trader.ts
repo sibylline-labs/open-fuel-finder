@@ -45,12 +45,16 @@ export interface Trader {
   readonly sign: (terms: MandateTerms) => Promise<MandateOfflineProof>;
 }
 
-/** A trader with a new passkey. One given another's `memberId` is an impostor. */
-export async function makeTrader(nodeIds: readonly string[], memberId: string = generateUlid()): Promise<Trader> {
+/** A trader with a new passkey, whose tokens go to `clientId`. One given another's `memberId` is an impostor. */
+export async function makeTrader(
+  clientId: string,
+  nodeIds: readonly string[],
+  memberId: string = generateUlid(),
+): Promise<Trader> {
   const passkey = await createSoftAuthenticator({ rpId: RP_ID, origin: ORIGIN });
   const { x, y } = passkey.publicKeyJwk;
   return {
-    enrolment: { memberId, publicKey: { x, y }, rpId: RP_ID, origin: ORIGIN, nodeIds },
+    enrolment: { clientId, memberId, publicKey: { x, y }, rpId: RP_ID, origin: ORIGIN, nodeIds },
     publicKey: passkey.publicKeyJwk,
     memberId,
     sign: ({ scopes, key, expiresIn = 3600, passkey: overrides }) => {

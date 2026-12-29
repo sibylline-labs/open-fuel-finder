@@ -10,8 +10,8 @@ import type { HttpRpcRequest } from "@sibylline-labs/hera";
 import { fn as heraFn, HeraError } from "@sibylline-labs/hera/core";
 import { httpRpcClient, rpcClient } from "@sibylline-labs/hera/rpc";
 import { BreachQuery, Fuel } from "@open-fuel-finder/aggregator/contract";
-import { UK_REGIONS } from "@open-fuel-finder/fuel-core";
-import { AUDIT_SCOPE } from "./enrolment.ts";
+import { FUEL_FINDER_V1_3, UK_REGIONS } from "@open-fuel-finder/fuel-core";
+import { AUDIT_SCOPE, WRITE_SCOPE } from "./enrolment.ts";
 import { AGGREGATOR, SERVICE, type GatewayEnv } from "./env.ts";
 import { MandateRefusedError } from "./mandate.ts";
 import { toCurrentVersion } from "./mcp-legacy.ts";
@@ -45,8 +45,8 @@ const Answer = Schema.Record(Schema.String, Schema.Unknown);
 const decodeAnswer = Schema.decodeUnknownResult(Answer);
 
 const MANDATE_HELP =
-  "Only an enrolled motor fuel trader can submit prices. Sign this HTTP request with signHttpRequest from @sibylline-labs/mandate and send its X-Mandate-Proof and X-Mandate-Pop headers.";
-const AUDIT_HELP = `Late reports name traders. Send Authorization: Bearer with a token for the ${AUDIT_SCOPE} scope, issued at POST /api/v1/oauth/generate_access_token.`;
+  `Only an enrolled motor fuel trader can submit prices. Send Authorization: Bearer with a token for the ${WRITE_SCOPE} scope, issued at POST ${FUEL_FINDER_V1_3.tokenPath}. Also sign this HTTP request with signHttpRequest from @sibylline-labs/mandate and send its X-Mandate-Proof and X-Mandate-Pop headers.`;
+const AUDIT_HELP = `Late reports name traders. Send Authorization: Bearer with a token for the ${AUDIT_SCOPE} scope, issued at POST ${FUEL_FINDER_V1_3.tokenPath}.`;
 
 const toRefusal =
   (help?: string) =>
@@ -118,7 +118,7 @@ const CmaReport = Tool.make("fuel_cma_compliance_report", {
 const SubmitPrice = Tool.make("fuel_submit_mft_price", {
   ...publicTool,
   description:
-    "For motor fuel traders: publishes new pump prices. The HTTP request must be signed with the trader's Mandate. Each report gets its own outcome, in the order sent. Sending a report again is safe.",
+    "For motor fuel traders: publishes new pump prices. The HTTP request needs the trader's access token and must be signed with its Mandate. Each report gets its own outcome, in the order sent. Sending a report again is safe.",
   parameters: PriceReports,
 })
   .annotate(Tool.Destructive, false)

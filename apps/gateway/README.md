@@ -9,7 +9,7 @@ The public front door. It serves motorist search, the UK Fuel Finder API v1.3 fo
 | `GET /v1/fuel/nearby`, `/v1/fuel/along-route`, `/v1/fuel/spreads` | nothing; see [search](../search/README.md) |
 | `POST /api/v1/oauth/generate_access_token` | a client id and secret |
 | `GET /api/v1/pfs`, `GET /api/v1/pfs/fuel-prices` | a bearer token with `fuelfinder.read` |
-| `PUT /v1/mft/forecourts`, `POST /v1/mft/prices` | a trader's Mandate |
+| `PUT /v1/mft/forecourts`, `POST /v1/mft/prices` | a bearer token with `fuelfinder.write`, and the same trader's Mandate |
 | `POST /mcp` | depends on the tool |
 
 The token and page routes follow the published v1.3 API. The `/v1/mft` routes are this project's own.
@@ -20,7 +20,9 @@ Send `client_id`, `client_secret` and optionally `scope` as a form or as JSON. A
 
 ## Trader mandates
 
-A trader signs a [Mandate](https://docs.sibylline.group/mandate/) with a passkey. Its scopes name each forecourt and the highest price allowed there:
+A trader needs two things to send forecourts or prices: an access token with `fuelfinder.write`, and a mandate. Neither works alone, and both must belong to the same trader.
+
+The trader signs a [Mandate](https://docs.sibylline.group/mandate/) with a passkey. Its scopes name each forecourt and the highest price allowed there:
 
 ```text
 mandate:fuel:mft_publish?max_ppl_tenths=2000&node_id=<64 hex digits>
@@ -44,21 +46,22 @@ const body = JSON.stringify({
 });
 const request = new Request(`${gateway}/v1/mft/prices`, { method: "POST", body });
 const { headers } = await signHttpRequest(request, mandate, requestKey);
-await fetch(request.url, { method: "POST", body, headers });
+await fetch(request.url, { method: "POST", body, headers: { ...headers, authorization: `Bearer ${accessToken}` } });
 ```
 
-The gateway refuses the whole request with a 403, and does not call the aggregator, unless all of these hold:
+The gateway refuses the whole request, and does not call the aggregator, unless all of these hold:
 
-- the passkey is one enrolled in `MFT_TRADERS`, and signed for that trader's own site;
+- the access token is valid (401 if not) and carries `fuelfinder.write`;
+- the passkey is one enrolled in `MFT_TRADERS` for the token's own client, and signed for that trader's own site;
 - every link of the mandate is genuine, no wider than the one before, and in date;
 - the request's method, address and body are the ones signed, less than a minute ago;
 - each forecourt is enrolled to the trader, and each price is within the mandate.
 
-The refusal's `reason` says which failed. An accepted request answers one outcome for each report; the [aggregator](../aggregator/README.md#price-reports) lists them.
+Every other refusal is a 403. When the mandate is at fault, `reason` says why. An accepted request answers one outcome for each report; the [aggregator](../aggregator/README.md#price-reports) lists them.
 
 Two limits to know about:
 
-- A mandate's `max_uses` is not counted. To end a mandate early, take the trader out of `MFT_TRADERS`.
+- A mandate's `max_uses` is not counted. To end a mandate early, take the trader out of `MFT_TRADERS`, or its client out of `OAUTH_CLIENTS`.
 - A captured request can be sent again for about a minute. A price sent twice is a `duplicate` and changes nothing. A forecourt's details could be set back to those in the captured request.
 
 ## MCP
@@ -71,7 +74,7 @@ Two limits to know about:
 | `fuel_detour_savings` | the same along a journey | nothing |
 | `fuel_motorway_spread` | motorway against supermarket prices | nothing |
 | `fuel_cma_compliance_report` | prices reported over 30 minutes late | a bearer token with `fuelfinder.audit` |
-| `fuel_submit_mft_price` | publishes a trader's prices | the HTTP request signed with a Mandate |
+| `fuel_submit_mft_price` | publishes a trader's prices | a bearer token with `fuelfinder.write`, and the HTTP request signed with a Mandate |
 
 ## Secrets
 
@@ -80,8 +83,8 @@ All three are Worker secrets. While one is unset or malformed, the routes that n
 | Name | Holds |
 |---|---|
 | `SESSION_SIGNING_KEY` | the keys that sign access tokens: `v1:<hex>`, a P-256 private key as PKCS#8 DER. To rotate, add a `v2:` entry and drop `v1:` an hour later |
-| `OAUTH_CLIENTS` | a JSON list of `{ clientId, secretSha256, scopes }`. Use random secrets of 32 characters or more |
-| `MFT_TRADERS` | a JSON list of `{ memberId, publicKey: { x, y }, rpId, origin, nodeIds }` |
+| `OAUTH_CLIENTS` | a JSON list of `{ clientId, secretSha256, scopes }`. Scopes are `fuelfinder.read`, `fuelfinder.write` and `fuelfinder.audit`. Use random secrets of 32 characters or more |
+| `MFT_TRADERS` | a JSON list of `{ clientId, memberId, publicKey: { x, y }, rpId, origin, nodeIds }` |
 
 This prints a new signing key:
 

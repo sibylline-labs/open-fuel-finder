@@ -82,26 +82,36 @@ export interface World extends Stack {
   readonly key: RequestKey;
   /** Covers `OWN` up to `CAP`. */
   readonly mandate: MandateOfflineProof;
+  /** An access token for one of `CLIENTS`. */
+  readonly tokenFor: (clientId: string) => Promise<string>;
+  /** Sends a request with the honest trader's access token. */
+  readonly asTrader: (request: Request) => Promise<Response>;
   /** Sends reports as the honest trader does. */
   readonly submit: (...reports: readonly Report[]) => Promise<Response>;
   /** The E10 price published for `OWN`, read back through the v1.3 API, or why it could not be read. */
   readonly published: () => Promise<string>;
 }
 
-const CLIENT = { client_id: "threat-sim", client_secret: "only-ever-used-in-memory" };
+/** Every API client the gateway knows, by what it may do. */
+export const CLIENTS = { trader: "honest-trader", rival: "rival-trader", reader: "price-reader" } as const;
+export const WRITE_SCOPE = "fuelfinder.write";
+const CLIENT_SCOPES = {
+  [CLIENTS.trader]: [WRITE_SCOPE],
+  [CLIENTS.rival]: [WRITE_SCOPE],
+  [CLIENTS.reader]: [FUEL_FINDER_V1_3.scope],
+};
+const SECRET = "only-ever-used-in-memory";
 
-export async function makeWorld(start: StartStack): Promise<World> {
-  const trader = await makeTrader([OWN, UNSIGNED]);
-  const key = await makeRequestKey();
-  const secretSha256 = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(CLIENT.client_secret)));
-  const stack = start({
-    SESSION_SIGNING_KEY: await makeSigningKeyring(),
-    OAUTH_CLIENTS: JSON.stringify([{ clientId: CLIENT.client_id, secretSha256, scopes: [FUEL_FINDER_V1_3.scope] }]),
-    MFT_TRADERS: JSON.stringify([trader.enrolment]),
-  });
-  const mandate = await trader.sign({ scopes: [publishScope(OWN, CAP)], key });
+/** The same request, sent by whoever holds `token`. */
+export function withToken(request: Request, token: string): Request {
+  const sent = new Request(request);
+  sent.headers.set("authorization", `Bearer ${token}`);
+  return sent;
+}
 
-  const registration = new Request(`${GATEWAY}/v1/mft/forecourts`, {
+/** Describes `OWN` to the aggregator. */
+export const forecourtsRequest = () =>
+  new Request(`${GATEWAY}/v1/mft/forecourts`, {
     method: "PUT",
     body: JSON.stringify({
       forecourts: [
@@ -119,14 +129,37 @@ export async function makeWorld(start: StartStack): Promise<World> {
       ],
     }),
   });
-  const registered = await stack.gateway(await withMandate(registration, mandate, key));
+
+export async function makeWorld(start: StartStack): Promise<World> {
+  const trader = await makeTrader(CLIENTS.trader, [OWN, UNSIGNED]);
+  const key = await makeRequestKey();
+  const secretSha256 = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(SECRET)));
+  const stack = start({
+    SESSION_SIGNING_KEY: await makeSigningKeyring(),
+    OAUTH_CLIENTS: JSON.stringify(
+      Object.entries(CLIENT_SCOPES).map(([clientId, scopes]) => ({ clientId, secretSha256, scopes })),
+    ),
+    MFT_TRADERS: JSON.stringify([trader.enrolment]),
+  });
+  const mandate = await trader.sign({ scopes: [publishScope(OWN, CAP)], key });
+
+  const tokenFor = async (clientId: string) => {
+    const reply = await stack.gateway(
+      new Request(`${GATEWAY}${FUEL_FINDER_V1_3.tokenPath}`, {
+        method: "POST",
+        body: JSON.stringify({ client_id: clientId, client_secret: SECRET }),
+      }),
+    );
+    return Result.getOrThrow(decodeAccessToken(await reply.json()));
+  };
+  const traderToken = await tokenFor(CLIENTS.trader);
+  const asTrader = (request: Request) => stack.gateway(withToken(request, traderToken));
+
+  const registered = await asTrader(await withMandate(forecourtsRequest(), mandate, key));
   if (!registered.ok) throw new Error(`the honest trader could not register: ${await registered.text()}`);
 
   const published = async () => {
-    const token = await stack.gateway(
-      new Request(`${GATEWAY}${FUEL_FINDER_V1_3.tokenPath}`, { method: "POST", body: JSON.stringify(CLIENT) }),
-    );
-    const bearer = Result.getOrThrow(decodeAccessToken(await token.json()));
+    const bearer = await tokenFor(CLIENTS.reader);
     const page = await stack.gateway(
       new Request(`${GATEWAY}${FUEL_FINDER_V1_3.pricesPath}`, { headers: { authorization: `Bearer ${bearer}` } }),
     );
@@ -140,7 +173,9 @@ export async function makeWorld(start: StartStack): Promise<World> {
     trader,
     key,
     mandate,
-    submit: async (...reports) => stack.gateway(await withMandate(pricesRequest(reports), mandate, key)),
+    tokenFor,
+    asTrader,
+    submit: async (...reports) => asTrader(await withMandate(pricesRequest(reports), mandate, key)),
     published,
   };
 }
