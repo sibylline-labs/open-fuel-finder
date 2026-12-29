@@ -1,4 +1,4 @@
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
 
 export default defineConfig({
   worker: {
@@ -9,6 +9,10 @@ export default defineConfig({
     previewUrls: false,
     env: {
       FUEL_EVENTS: bindings.queue({ name: "fuel-events" }),
+      FEED_LEDGER: bindings.durableObject({ worker: "open-fuel-finder-feed-ingest", exportName: "FeedLedger" }),
+    },
+    exports: {
+      FeedLedger: exports.durableObject({ storage: "sqlite" }),
     },
     triggers: [
       triggers.scheduled({ schedule: "*/15 * * * *" }),
