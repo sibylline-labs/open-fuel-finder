@@ -41,6 +41,7 @@ function makeWorker() {
   const feed = new IndexEntrypoint(ctx, {});
   return {
     objects,
+    shard: (name: string) => namespace.getByName(name),
     index: (listings: readonly ForecourtListing[]) => feed.index(listings),
     remove: (nodeIds: readonly string[]) => feed.remove(nodeIds),
     async get(path: string) {
@@ -152,6 +153,21 @@ describe("search worker", () => {
     expect(wales.body.regions).toMatchObject([{ supermarket: { stations: 0 }, motorway: { stations: 0 } }]);
     expect(JSON.stringify(wales.body.regions)).not.toContain("1400");
     expect(ids((await worker.get("/v1/fuel/nearby?near=53.48,-2.24&fuel=E10")).body)).toEqual(["mover"]);
+  });
+
+  // admits: integration: a move that fails part-way, or a repeated id, must not leave a copy removal cannot find
+  test("leaves no unremovable copy after a failed move or a repeated id", async () => {
+    const worker = makeWorker();
+    await worker.index([listing("a", [51.48, -3.18], 1400)]);
+    const moved = listing("a", [53.48, -2.24], 1400, { postcode: "M1 1AE" });
+    const region = worker.shard("region:north-west");
+    region.upsert = () => Promise.reject(new Error("shard down"));
+    expect(await worker.index([moved])).toMatchObject({ ok: false });
+    await worker.index([listing("d", [51.48, -3.18], 1400), listing("d", [55.95, -3.19], 1400)]);
+    await worker.remove(["a", "d"]);
+    for (const near of ["51.48,-3.18", "53.48,-2.24", "55.95,-3.19"]) {
+      expect(ids((await worker.get(`/v1/fuel/nearby?near=${near}&fuel=E10`)).body)).toEqual([]);
+    }
   });
 
   // admits: integration: public reads of empty places must not allocate a database for each tile.

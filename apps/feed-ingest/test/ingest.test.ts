@@ -211,7 +211,8 @@ describe("statutory poll with Fuel Finder credentials", () => {
     search.isDown = false;
     await poll(env, api([[price]], [forecourt(NODE), forecourt(shut, true)]));
     expect(search.indexed).toEqual([NODE]);
-    expect(search.removed).toEqual([shut]);
+    // Closures were applied on both polls; the index being down did not hold them back.
+    expect(search.removed).toEqual([shut, shut]);
   });
 
   // admits: integration: an upstream blank page mid-pull must leave the cursor unset, or the next poll skips the missing forecourts

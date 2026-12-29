@@ -60,21 +60,23 @@ const record = (shards: ShardLookup, placements: readonly Placement[]) =>
 
 /**
  * Writes each station to its tile and its region, taking a moved one out of its old ones. Safe to
- * repeat, and an older price never replaces a newer one. A moved station's new placement is recorded
- * last and every other one first, so a batch that fails part-way leaves no station that cannot be
- * found again to move or remove.
+ * repeat, and an older price never replaces a newer one. Old copies go first, then the placement is
+ * recorded, then the station is written, so a batch that fails part-way leaves no copy that the
+ * directory cannot find again.
  */
 export const indexStations = heraFn("Search.indexStations")(function* (
   shards: ShardLookup,
   listings: readonly ForecourtListing[],
 ) {
-  const before = yield* placementsOf(shards, listings.map(({ nodeId }) => nodeId));
+  // Only one placement is recorded per station, so only one listing of it may be written.
+  const unique = new Map<string, ForecourtListing>();
+  for (const listing of listings) unique.set(listing.nodeId, listing);
+  const before = yield* placementsOf(shards, [...unique.keys()]);
   const accepted: ForecourtListing[] = [];
   const placed: Placement[] = [];
-  const relocated = new Set<string>();
   const stale: { key: ShardKey; nodeId: string }[] = [];
   let withoutRegion = 0;
-  for (const listing of listings) {
+  for (const listing of unique.values()) {
     const region = findPostcodeDistrict(listing.postcode)?.region ?? null;
     const next: Placement = {
       nodeId: listing.nodeId,
@@ -87,7 +89,6 @@ export const indexStations = heraFn("Search.indexStations")(function* (
     // A delayed copy must not move a station back.
     if (moved && next.updatedMs < old.updatedMs) continue;
     if (moved) {
-      relocated.add(listing.nodeId);
       const kept = new Set(shardsHolding(next).map(({ key }) => key));
       stale.push(...shardsHolding(old).filter(({ key }) => !kept.has(key)));
     }
@@ -96,8 +97,8 @@ export const indexStations = heraFn("Search.indexStations")(function* (
     placed.push({ ...next, updatedMs: Math.max(next.updatedMs, old?.updatedMs ?? 0) });
   }
 
-  yield* record(shards, placed.filter(({ nodeId }) => !relocated.has(nodeId)));
   yield* removeFrom(shards, stale);
+  yield* record(shards, placed);
   const writes = accepted.flatMap((listing, index) =>
     shardsHolding(placed[index]!).map(({ key }) => ({ key, listing })),
   );
@@ -108,7 +109,6 @@ export const indexStations = heraFn("Search.indexStations")(function* (
         key.startsWith("tile:") ? pricesChanged : 0,
       ),
   );
-  yield* record(shards, placed.filter(({ nodeId }) => relocated.has(nodeId)));
   return {
     stations: listings.length,
     pricesChanged: written.reduce((sum, count) => sum + count, 0),

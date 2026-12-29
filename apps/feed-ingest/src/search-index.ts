@@ -30,7 +30,8 @@ export const publishStations = Effect.fn("FeedIngest.publishStations")(function*
 ) {
   const search = Hera.rpcClient(() => binding, { service: "open-fuel-finder-search" });
   const listings = stations.filter((station) => isListing(station));
-  for (const batch of chunks(listings)) yield* search.index(batch);
+  // Closures go first, so a batch the index cannot take does not keep a closed station searchable.
   for (const batch of chunks(closed)) yield* search.remove(batch);
+  for (const batch of chunks(listings)) yield* search.index(batch);
   return { indexed: listings.length, unindexable: stations.length - listings.length, closed: closed.length };
 });
