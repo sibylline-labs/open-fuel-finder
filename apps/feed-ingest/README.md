@@ -15,7 +15,9 @@ The open feeds do not say when a pump changed, so only the statutory source can 
 
 ## Search
 
-Each poll sends its stations to the [search](../search/README.md) index and removes the ones the statutory station list marks closed. If that fails, events are still recorded and the poll cursor is held, so the next poll covers the same window. A moved or reopened forecourt gets its unchanged prices back at the next daily baseline. The open feeds carry no closure flag, so a forecourt that drops out of one stays searchable.
+Each poll sends its stations to the [search](../search/README.md) index and removes the ones the statutory station list marks closed. If that fails, events are still recorded and the poll cursor is held, so the next poll covers the same window. A moved or reopened forecourt gets its unchanged prices back at the next daily baseline.
+
+The open feeds carry no closure flag, so a forecourt leaves search once no feed copy published in the last 72 hours has listed it. This also applies when a whole feed stops publishing. With Fuel Finder credentials set, every open-feed station is removed after the first poll that puts the statutory station list into search.
 
 ## Events
 

@@ -50,6 +50,10 @@ export const MAX_LISTINGS = 500;
 export const ListingBatch = Schema.Array(ForecourtListing).check(Schema.isMaxLength(MAX_LISTINGS));
 export const RemovalBatch = Schema.Array(text(128)).check(Schema.isMaxLength(MAX_LISTINGS));
 
+/** Retires open-feed stations last seen before this time, or every one when null. */
+export const RetireRequest = Schema.Struct({ lastSeenBeforeMs: Schema.NullOr(Schema.Int) });
+export type RetireRequest = typeof RetireRequest.Type;
+
 /** A station selling the fuel that was asked for. */
 export interface PricedStation {
   readonly nodeId: string;
@@ -87,6 +91,8 @@ export interface Shard {
   samples(query: { readonly fuel: FuelGrade }): Promise<HeraRpcResult<readonly PriceSample[]>>;
   remove(nodeIds: readonly string[]): Promise<HeraRpcResult<{ readonly removed: number }>>;
   placements(nodeIds: readonly string[]): Promise<HeraRpcResult<readonly Placement[]>>;
+  /** The open-feed stations this directory holds that were last seen before the time given. */
+  openFeedIds(query: RetireRequest): Promise<HeraRpcResult<readonly string[]>>;
   /** Records each placement, or forgets the station when given only its id. */
   place(changes: readonly (Placement | string)[]): Promise<HeraRpcResult<void>>;
 }

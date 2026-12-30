@@ -1,11 +1,12 @@
 import type { HeraRpcResult } from "@sibylline-labs/hera";
-import type { ForecourtListing } from "../../search/src/contract.ts";
+import type { ForecourtListing, RetireRequest } from "../../search/src/contract.ts";
 import type { FeedLedger } from "./ledger.ts";
 
 /** The search Worker's `IndexEntrypoint`. */
 export interface SearchIndex {
   index(listings: readonly ForecourtListing[]): Promise<HeraRpcResult<unknown>>;
   remove(nodeIds: readonly string[]): Promise<HeraRpcResult<unknown>>;
+  retireOpenFeed(request: RetireRequest): Promise<HeraRpcResult<{ readonly removed: number }>>;
 }
 
 export interface FeedIngestEnv {

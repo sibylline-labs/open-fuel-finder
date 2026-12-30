@@ -34,6 +34,11 @@ export const RETAILER_FEEDS = [
   },
 ] as const satisfies readonly RetailerFeed[];
 
+/** Open-feed ids are `<feed>:<site_id>`; a statutory `node_id` is bare hex. */
+export function isOpenFeedNodeId(nodeId: string): boolean {
+  return nodeId.includes(":");
+}
+
 /** An abandoned feed keeps answering 200 with months-old prices, so age is checked, not status. */
 export const RETAILER_FEED_MAX_AGE_MS = 72 * 60 * 60 * 1000;
 

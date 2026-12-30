@@ -38,6 +38,7 @@ function deployment(credentials: Partial<FeedIngestEnv> = {}) {
   const search = {
     indexed: [] as string[],
     removed: [] as string[],
+    retired: [] as (number | null)[],
     isDown: false,
     index(listings: readonly { nodeId: string }[]) {
       if (this.isDown) return Promise.reject(new Error("search down"));
@@ -47,6 +48,10 @@ function deployment(credentials: Partial<FeedIngestEnv> = {}) {
     remove(nodeIds: readonly string[]) {
       this.removed.push(...nodeIds);
       return Promise.resolve({ ok: true, value: {} });
+    },
+    retireOpenFeed({ lastSeenBeforeMs }: { lastSeenBeforeMs: number | null }) {
+      this.retired.push(lastSeenBeforeMs);
+      return Promise.resolve({ ok: true, value: { removed: 0 } });
     },
   };
   const env = {
@@ -140,9 +145,14 @@ describe("zero-credential poll of the open retailer feeds", () => {
     expect(queue.delivered).toEqual([]);
   });
 
-  // admits: integration: the cron run must be marked failed when every source is down
-  test("fails when no feed answers", async () => {
-    expect(await poll(deployment().env, () => undefined)).toBe(false);
+  // admits: integration: the cron run must be marked failed when every source is down, and stations still age out of search
+  test("fails when no feed answers, and still retires stations unseen for 72 hours", async () => {
+    const { env, search } = deployment();
+    const before = hoursAgo(72).getTime();
+    expect(await poll(env, () => undefined)).toBe(false);
+    expect(search.retired).toHaveLength(1);
+    expect(search.retired[0]).toBeGreaterThanOrEqual(before);
+    expect(search.retired[0]).toBeLessThanOrEqual(hoursAgo(72).getTime());
   });
 });
 
@@ -207,10 +217,13 @@ describe("statutory poll with Fuel Finder credentials", () => {
     search.isDown = true;
     expect(await poll(env, api([[price]], [forecourt(NODE), forecourt(shut, true)]))).toBe(true);
     expect(await ledgers.get("fuel-finder")!.cursor()).toEqual({ ok: true, value: null });
+    // Open-feed copies stay until the statutory stations that replace them are in.
+    expect(search.retired).toEqual([]);
 
     search.isDown = false;
     await poll(env, api([[price]], [forecourt(NODE), forecourt(shut, true)]));
     expect(search.indexed).toEqual([NODE]);
+    expect(search.retired).toEqual([null]);
     // Closures were applied on both polls; the index being down did not hold them back.
     expect(search.removed).toEqual([shut, shut]);
   });

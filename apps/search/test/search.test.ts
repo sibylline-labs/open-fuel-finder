@@ -44,6 +44,7 @@ function makeWorker() {
     shard: (name: string) => namespace.getByName(name),
     index: (listings: readonly ForecourtListing[]) => feed.index(listings),
     remove: (nodeIds: readonly string[]) => feed.remove(nodeIds),
+    retireOpenFeed: (lastSeenBeforeMs: number | null) => feed.retireOpenFeed({ lastSeenBeforeMs }),
     async get(path: string) {
       const result = await search.handle({
         url: `https://search.test${path}`,
@@ -168,6 +169,29 @@ describe("search worker", () => {
     for (const near of ["51.48,-3.18", "53.48,-2.24", "55.95,-3.19"]) {
       expect(ids((await worker.get(`/v1/fuel/nearby?near=${near}&fuel=E10`)).body)).toEqual([]);
     }
+  });
+
+  // admits: integration: retirement must find ids in the directory, spare statutory ones and judge age by the last sighting
+  test("retires open-feed stations unseen since a time, or all of them, and no statutory one", async () => {
+    const worker = makeWorker();
+    const at: readonly [number, number] = [51.48, -3.18];
+    const statutory = "a".repeat(64);
+    const old = "2026-12-20T10:00:00Z";
+    await worker.index([
+      listing(statutory, at, 1400, {}, old),
+      listing("asda:gone", at, 1401, {}, old),
+      listing("asda:seen", at, 1402, {}, old),
+    ]);
+    // Republished at the same price: seen again.
+    await worker.index([listing("asda:seen", at, 1402)]);
+    const found = async () => ids((await worker.get("/v1/fuel/nearby?near=51.48,-3.18&fuel=E10")).body).toSorted();
+
+    const aged = await worker.retireOpenFeed(Date.parse("2026-12-25T00:00:00Z"));
+    expect(aged).toMatchObject({ ok: true, value: { removed: 1 } });
+    expect(await found()).toEqual([statutory, "asda:seen"]);
+
+    expect(await worker.retireOpenFeed(null)).toMatchObject({ ok: true, value: { removed: 1 } });
+    expect(await found()).toEqual([statutory]);
   });
 
   // admits: integration: public reads of empty places must not allocate a database for each tile.

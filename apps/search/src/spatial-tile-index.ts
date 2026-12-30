@@ -2,11 +2,12 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Hera } from "@sibylline-labs/hera";
-import { segmentOf, tenthsPpl, UK_REGIONS } from "@open-fuel-finder/fuel-core";
+import { isOpenFeedNodeId, segmentOf, tenthsPpl, UK_REGIONS } from "@open-fuel-finder/fuel-core";
 import {
   FuelQuery,
   ListingBatch,
   RemovalBatch,
+  RetireRequest,
   type Placement,
   type PricedStation,
   type Shard,
@@ -199,6 +200,23 @@ export class SpatialTileIndex
         );
       },
     })(nodeIds);
+  }
+
+  openFeedIds(query: RetireRequest) {
+    return Hera.rpcMethod({
+      name: "openFeedIds",
+      service: SHARD,
+      input: RetireRequest,
+      handler: ({ lastSeenBeforeMs }) => {
+        if (!this.isInitialized()) return Effect.succeed([]);
+        const rows = this.db.query(
+          "SELECT * FROM placements WHERE updated_ms < ?",
+          [lastSeenBeforeMs ?? Number.MAX_SAFE_INTEGER],
+          PlacementRow,
+        );
+        return Effect.map(rows, (found) => found.map((row) => row.node_id).filter(isOpenFeedNodeId));
+      },
+    })(query);
   }
 
   place(changes: readonly (Placement | string)[]) {
