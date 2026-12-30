@@ -35,3 +35,12 @@ export const publishStations = Effect.fn("FeedIngest.publishStations")(function*
   for (const batch of chunks(listings)) yield* search.index(batch);
   return { indexed: listings.length, unindexable: stations.length - listings.length, closed: closed.length };
 });
+
+/** Takes out open-feed stations search last saw before the time given, or all of them when null. */
+export const retireStations = Effect.fn("FeedIngest.retireStations")(function* (
+  binding: SearchIndex,
+  lastSeenBeforeMs: number | null,
+) {
+  const search = Hera.rpcClient(() => binding, { service: "open-fuel-finder-search" });
+  return yield* search.retireOpenFeed({ lastSeenBeforeMs });
+});

@@ -5,7 +5,7 @@ import * as Result from "effect/Result";
 import { Hera, HeraError } from "@sibylline-labs/hera";
 import { HeraHttpError, RateLimitedError } from "@sibylline-labs/hera/http";
 import { createHeraLogger } from "@sibylline-labs/hera/logger";
-import { RETAILER_FEEDS } from "@open-fuel-finder/fuel-core";
+import { RETAILER_FEED_MAX_AGE_MS, RETAILER_FEEDS } from "@open-fuel-finder/fuel-core";
 import type { FeedIngestEnv } from "./env.ts";
 import type { PollCursor } from "./ledger.ts";
 import {
@@ -16,14 +16,14 @@ import {
   type Pull,
   type UpstreamOptions,
 } from "./upstream.ts";
-import { publishStations } from "./search-index.ts";
+import { publishStations, retireStations } from "./search-index.ts";
 import { usNamespace } from "./us-namespace.ts";
 
 export const SERVICE = "open-fuel-finder-feed-ingest";
 
 const log = createHeraLogger({
   service: SERVICE,
-  events: ["feed.recorded", "feed.indexed", "feed.index_failed", "feed.failed", "feed.credentials_incomplete"] as const,
+  events: ["feed.recorded", "feed.indexed", "feed.index_failed", "feed.retired", "feed.failed", "feed.credentials_incomplete"] as const,
 });
 
 /** A full baseline is re-read daily, which picks up anything an incremental window missed. */
@@ -95,6 +95,16 @@ const pollSource = Effect.fn("FeedIngest.pollSource")(function* (
     holdCursor: indexFailure !== null,
   });
   yield* log.info("feed.recorded", { source, received: pulled.received, rejected: pulled.rejected, ...summary });
+  return { isPublished: indexFailure === null };
+});
+
+/** Retirement runs on every poll, so a failure is logged and left to the next one. */
+const retire = Effect.fn("FeedIngest.retire")(function* (env: FeedIngestEnv, lastSeenBeforeMs: number | null) {
+  const outcome = yield* Effect.result(retireStations(env.SEARCH_INDEX, lastSeenBeforeMs));
+  if (Result.isFailure(outcome)) {
+    return yield* log.error("feed.index_failed", { source: "retire", code: failureCode(outcome.failure) });
+  }
+  yield* log.info("feed.retired", { removed: outcome.success.removed });
 });
 
 /**
@@ -127,10 +137,19 @@ export const pollAll = Effect.fn("FeedIngest.pollAll")(function* (env: FeedInges
         ];
 
   let recorded = 0;
+  let isPublished = true;
   for (const { source, run } of polls) {
     const outcome = yield* Effect.result(run);
-    if (Result.isSuccess(outcome)) recorded += 1;
-    else yield* log.error("feed.failed", { source, code: failureCode(outcome.failure) });
+    if (Result.isSuccess(outcome)) {
+      recorded += 1;
+      isPublished &&= outcome.success.isPublished;
+    } else yield* log.error("feed.failed", { source, code: failureCode(outcome.failure) });
+  }
+  // Open feeds age out, even when none answers. The statutory list replaces them only once it is in.
+  if (typeof credentials === "string") {
+    yield* retire(env, (yield* Clock.currentTimeMillis) - RETAILER_FEED_MAX_AGE_MS);
+  } else if (recorded > 0 && isPublished) {
+    yield* retire(env, null);
   }
   if (recorded === 0) return yield* HeraError.serviceUnavailable("No fuel price source could be ingested");
   return { polled: polls.length, recorded };

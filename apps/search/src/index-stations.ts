@@ -4,8 +4,10 @@ import { rpcClient } from "@sibylline-labs/hera/rpc";
 import { findPostcodeDistrict, tileOf } from "@open-fuel-finder/fuel-core";
 import {
   DIRECTORY_SHARDS,
+  MAX_LISTINGS,
   type ForecourtListing,
   type Placement,
+  type RetireRequest,
   type Shard,
   type ShardKey,
   type ShardLookup,
@@ -129,4 +131,24 @@ export const removeStations = heraFn("Search.removeStations")(function* (
     (key, ids) => callShard(shards, key).place(ids),
   );
   return { removed: found.length };
+});
+
+/**
+ * Takes out the open-feed stations a feed has stopped publishing, or every one of them once the
+ * statutory list has replaced the feeds. Removes in batches no shard will refuse.
+ */
+export const retireOpenFeed = heraFn("Search.retireOpenFeed")(function* (
+  shards: ShardLookup,
+  request: RetireRequest,
+) {
+  const directories = Array.from({ length: DIRECTORY_SHARDS }, (_, i) => `directory:${i}` as const);
+  const found = yield* Effect.forEach(directories, (key) => callShard(shards, key).openFeedIds(request), {
+    concurrency: SHARD_CONCURRENCY,
+  });
+  const nodeIds = found.flat();
+  let removed = 0;
+  for (let start = 0; start < nodeIds.length; start += MAX_LISTINGS) {
+    removed += (yield* removeStations(shards, nodeIds.slice(start, start + MAX_LISTINGS))).removed;
+  }
+  return { removed };
 });

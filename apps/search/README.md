@@ -24,6 +24,8 @@ Finds the pump that costs least once the fuel burned getting there is counted, a
 
 `IndexEntrypoint.remove` takes up to 500 station ids a call and takes those stations out of every search and spread. Use it for stations a feed reports closed.
 
+`IndexEntrypoint.retireOpenFeed` takes `lastSeenBeforeMs` and removes the open-feed stations (ids of the form `<feed>:<site_id>`) not published since then, or every one of them when it is `null`. Statutory stations are never retired this way.
+
 ## Data
 
 Each station is held by a `SpatialTileIndex` Durable Object for its half-degree map tile, and by another for its region. Directory objects record which two, so it can be moved or removed. Postcode district centres come from [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

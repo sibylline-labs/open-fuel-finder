@@ -146,3 +146,27 @@ describe("interim retailer feed normaliser", () => {
     expect(normalise("2027-01-01T09:21:44Z").isStale).toBe(true);
   });
 });
+
+describe("closed forecourts", () => {
+  // admits: a closed record with no readable location must still name itself, or search never removes it
+  test.each([
+    ["missing", undefined],
+    ["null", null],
+    ["blank", { postcode: "CF10 1EP", latitude: "", longitude: "" }],
+  ])("keeps the id of a closed record whose location is %s", (_, location) => {
+    const nodeId = "a".repeat(64);
+    const wire = {
+      node_id: nodeId,
+      trading_name: "SHUT",
+      permanent_closure: true,
+      is_motorway_service_station: false,
+      is_supermarket_service_station: false,
+      location,
+    };
+    const page = Result.getOrThrow(decodeStationsPage([wire]));
+    expect(page.records).toEqual([{ nodeId, isClosed: true }]);
+    expect(joinForecourts(page.records, [{ nodeId, tradingName: "SHUT", prices: [] }])).toEqual([]);
+    const open = Result.getOrThrow(decodeStationsPage([{ ...wire, permanent_closure: false }]));
+    expect(open.records).toEqual([]);
+  });
+});

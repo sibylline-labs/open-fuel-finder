@@ -91,6 +91,13 @@ export interface PfsStationRecord {
   readonly isClosed: boolean;
 }
 
+/** A closed forecourt whose location cannot be read: enough to take it out of search. */
+export interface PfsClosedRecord {
+  readonly nodeId: string;
+  readonly isClosed: true;
+  readonly latitude?: never;
+}
+
 const NODE_ID_RE = /^[0-9a-f]{64}$/;
 
 /** v1.3 `node_id`: a lower-case hex SHA-256 digest. */
@@ -192,12 +199,14 @@ const StationRecordWire = Schema.Struct({
   permanent_closure: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
   is_motorway_service_station: Schema.Boolean,
   is_supermarket_service_station: Schema.Boolean,
-  location: Schema.Struct({ postcode: Schema.String, latitude: WireDecimal, longitude: WireDecimal }),
+  location: Schema.optionalKey(Schema.Unknown),
 });
+const LocationWire = Schema.Struct({ postcode: Schema.String, latitude: WireDecimal, longitude: WireDecimal });
 
 const decodePriceEntry = Schema.decodeUnknownResult(PriceEntryWire);
 const decodePriceRecord = Schema.decodeUnknownResult(PriceRecordWire);
 const decodeStationRecord = Schema.decodeUnknownResult(StationRecordWire);
+const decodeLocation = Schema.decodeUnknownResult(LocationWire);
 
 export interface UkPosition {
   readonly latitude: number;
@@ -287,7 +296,9 @@ export function decodeFuelPricesPage(body: unknown): Result.Result<DecodedPage<P
 }
 
 /** Decodes one `/api/v1/pfs` batch. */
-export function decodeStationsPage(body: unknown): Result.Result<DecodedPage<PfsStationRecord>, CodecError> {
+export function decodeStationsPage(
+  body: unknown,
+): Result.Result<DecodedPage<PfsStationRecord | PfsClosedRecord>, CodecError> {
   return decodePage(body, (item, rejects) => {
     const decoded = decodeStationRecord(item);
     if (Result.isFailure(decoded)) {
@@ -299,31 +310,38 @@ export function decodeStationsPage(body: unknown): Result.Result<DecodedPage<Pfs
       rejects.add("node-id");
       return null;
     }
-    const position = parseUkPosition(wire.location.latitude, wire.location.longitude);
-    if (position === null) {
-      rejects.add("location");
+    const isClosed = wire.temporary_closure === true || wire.permanent_closure === true;
+    const location = decodeLocation(wire.location);
+    const position = Result.isSuccess(location)
+      ? parseUkPosition(location.success.latitude, location.success.longitude)
+      : null;
+    if (Result.isFailure(location) || position === null) {
+      if (isClosed) return { nodeId: wire.node_id, isClosed };
+      rejects.add(Result.isFailure(location) ? "record-shape" : "location");
       return null;
     }
     return {
       nodeId: wire.node_id,
       tradingName: wire.trading_name,
       brand: wire.brand_name ?? wire.trading_name,
-      postcode: normalisePostcode(wire.location.postcode),
+      postcode: normalisePostcode(location.success.postcode),
       ...position,
       isMotorway: wire.is_motorway_service_station,
       isSupermarket: wire.is_supermarket_service_station,
-      isClosed: wire.temporary_closure === true || wire.permanent_closure === true,
+      isClosed,
     };
   });
 }
 
 /** Joins the two v1.3 resources on `node_id`, leaving out closed forecourts and any with no current price. */
 export function joinForecourts(
-  stations: readonly PfsStationRecord[],
+  stations: readonly (PfsStationRecord | PfsClosedRecord)[],
   prices: readonly PfsPriceRecord[],
 ): readonly ForecourtStation[] {
   const byNode = new Map(prices.map((record) => [record.nodeId, record.prices]));
-  return stations.flatMap(({ isClosed, ...station }) => {
+  return stations.flatMap((record) => {
+    if (record.latitude === undefined) return [];
+    const { isClosed, ...station } = record;
     const quotes = byNode.get(station.nodeId) ?? [];
     if (isClosed || quotes.length === 0) return [];
     return [
