@@ -6,16 +6,19 @@ import type { HeraKeyedSyncTx } from "@sibylline-labs/hera/durable-object";
 import { tenthsPpl, type PfsPrice, type PfsPriceRecord } from "@open-fuel-finder/fuel-core";
 import {
   BreachQuery,
+  DEFAULT_PRUNE_LIMIT,
   ForecourtDetails,
   Fuel,
   PageRequest,
   Registration,
+  RetentionPolicy,
   SERVICE,
   Submission,
   type Page,
   type Registry,
   type RegistrationOutcome,
   type ReportOutcome,
+  type RetentionOutcome,
   type SlaBreach,
 } from "./contract.ts";
 import { judge, PAGE_SIZE, type Held } from "./rules.ts";
@@ -62,6 +65,8 @@ const BreachRow = Schema.Struct({
 });
 
 const iso = (epochMs: number) => new Date(epochMs).toISOString();
+const DAY_MS = 24 * 60 * 60 * 1000;
+const CountRow = Schema.Struct({ total: Schema.Int });
 
 /** The mandate allowing the highest price at each forecourt. */
 function mandatesByNode(mandates: Submission["mandates"]) {
@@ -343,6 +348,77 @@ export class ForecourtRegistry
     })(query);
   }
 
+  /**
+   * Prunes superseded historical receipt rows past the configured retention windows.
+   *
+   * Never deletes forecourts, active published quotes, or the receipt matching the currently
+   * published quote (preserving duplicate detection on the active price).
+   */
+  prune(policy: RetentionPolicy) {
+    const { db } = this;
+    return Hera.rpcMethod({
+      name: "prune",
+      service: SERVICE,
+      input: RetentionPolicy,
+      handler: ({ receiptRetentionDays, breachRetentionDays, limit = DEFAULT_PRUNE_LIMIT, dryRun = false }) => {
+        if (!this.isInitialized()) {
+          return Effect.succeed<RetentionOutcome>({
+            prunedReceipts: 0,
+            prunedBreaches: 0,
+            remainingReceipts: 0,
+            remainingBreaches: 0,
+            cutoffReceiptIso: null,
+            cutoffBreachIso: null,
+            dryRun,
+          });
+        }
+        const wallClockMs = this.now();
+        return db.transactSync(function* (tx) {
+          const nowMs = yield* advanceClock(tx, wallClockMs);
+          const cutoffReceiptMs = receiptRetentionDays !== null ? nowMs - receiptRetentionDays * DAY_MS : null;
+          const cutoffBreachMs = breachRetentionDays !== null ? nowMs - breachRetentionDays * DAY_MS : null;
+
+          const eligibleOnTime =
+            cutoffReceiptMs !== null ? yield* countEligible(tx, false, cutoffReceiptMs) : 0;
+          const eligibleBreaches =
+            cutoffBreachMs !== null ? yield* countEligible(tx, true, cutoffBreachMs) : 0;
+
+          if (dryRun || (eligibleOnTime === 0 && eligibleBreaches === 0)) {
+            return {
+              prunedReceipts: 0,
+              prunedBreaches: 0,
+              remainingReceipts: eligibleOnTime,
+              remainingBreaches: eligibleBreaches,
+              cutoffReceiptIso: cutoffReceiptMs !== null ? iso(cutoffReceiptMs) : null,
+              cutoffBreachIso: cutoffBreachMs !== null ? iso(cutoffBreachMs) : null,
+              dryRun,
+            } satisfies RetentionOutcome;
+          }
+
+          const prunedReceipts =
+            cutoffReceiptMs !== null && eligibleOnTime > 0
+              ? yield* deleteEligible(tx, false, cutoffReceiptMs, limit)
+              : 0;
+          const breachBudget = Math.max(0, limit - prunedReceipts);
+          const prunedBreaches =
+            cutoffBreachMs !== null && eligibleBreaches > 0 && breachBudget > 0
+              ? yield* deleteEligible(tx, true, cutoffBreachMs, breachBudget)
+              : 0;
+
+          return {
+            prunedReceipts,
+            prunedBreaches,
+            remainingReceipts: eligibleOnTime - prunedReceipts,
+            remainingBreaches: eligibleBreaches - prunedBreaches,
+            cutoffReceiptIso: cutoffReceiptMs !== null ? iso(cutoffReceiptMs) : null,
+            cutoffBreachIso: cutoffBreachMs !== null ? iso(cutoffBreachMs) : null,
+            dryRun: false,
+          } satisfies RetentionOutcome;
+        });
+      },
+    })(policy);
+  }
+
   /** A page and the clock are read with no write between them, so nothing published later can predate it. */
   #page<Row, A, E>(rows: Effect.Effect<readonly Row[], E>, decode: (rows: readonly Row[]) => readonly A[]) {
     // Before the first registration there are no tables, and a read must not create them.
@@ -391,6 +467,43 @@ function* heldFor(tx: HeraKeyedSyncTx, report: Submission["reports"][number]) {
         : null,
     changeAlreadyReported: row?.change_reported === 1,
   } satisfies Held;
+}
+
+/** Counts superseded receipts older than `cutoffMs`, excluding any receipt backing a live quote. */
+function* countEligible(tx: HeraKeyedSyncTx, isBreach: boolean, cutoffMs: number) {
+  const breachClause = isBreach ? "r.late_minutes IS NOT NULL" : "r.late_minutes IS NULL";
+  const [row] = yield* tx.query(
+    `SELECT COUNT(*) AS total FROM receipts r
+     WHERE ${breachClause} AND r.received_at < ?
+       AND NOT EXISTS (
+         SELECT 1 FROM quotes q
+         WHERE q.node_id = r.node_id AND q.fuel_type = r.fuel_type AND q.reported_at = r.reported_at
+       )`,
+    [cutoffMs],
+    CountRow,
+  );
+  return row?.total ?? 0;
+}
+
+/** Deletes up to `limit` oldest eligible superseded receipts and returns the number deleted. */
+function* deleteEligible(tx: HeraKeyedSyncTx, isBreach: boolean, cutoffMs: number, limit: number) {
+  const breachClause = isBreach ? "r.late_minutes IS NOT NULL" : "r.late_minutes IS NULL";
+  const { rows } = yield* tx.exec(
+    `DELETE FROM receipts
+     WHERE seq IN (
+       SELECT r.seq FROM receipts r
+       WHERE ${breachClause} AND r.received_at < ?
+         AND NOT EXISTS (
+           SELECT 1 FROM quotes q
+           WHERE q.node_id = r.node_id AND q.fuel_type = r.fuel_type AND q.reported_at = r.reported_at
+         )
+       ORDER BY r.seq ASC
+       LIMIT ?
+     )
+     RETURNING seq`,
+    [cutoffMs, limit],
+  );
+  return rows.length;
 }
 
 /** Groups rows already sorted by forecourt into one record each. */
