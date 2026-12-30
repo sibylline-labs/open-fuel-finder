@@ -7,9 +7,11 @@ import type {
   ReportOutcome,
   Submission,
 } from "@open-fuel-finder/aggregator/contract";
+import type { AdmissionDoor, OperatorDoor } from "@open-fuel-finder/enrolment/contract";
 
 export const SERVICE = "open-fuel-finder-gateway";
 export const AGGREGATOR = "open-fuel-finder-aggregator";
+export const ENROLMENT = "open-fuel-finder-enrolment";
 
 interface HttpBinding {
   handle(request: HttpRpcRequest): Promise<HeraRpcResult<HttpRpcReply>>;
@@ -20,8 +22,6 @@ export interface GatewayEnv {
   readonly SESSION_SIGNING_KEY?: string;
   /** @pragma:key srn:secret:open-fuel-finder-gateway/OAUTH_CLIENTS */
   readonly OAUTH_CLIENTS?: string;
-  /** @pragma:key srn:secret:open-fuel-finder-gateway/MFT_TRADERS */
-  readonly MFT_TRADERS?: string;
   readonly FEED_INGEST: Fetcher;
   readonly SEARCH: HttpBinding;
   readonly SNAPSHOT: HttpBinding;
@@ -32,4 +32,6 @@ export interface GatewayEnv {
   readonly AUDIT: {
     breaches(query: BreachQuery): Promise<HeraRpcResult<BreachPage>>;
   };
+  readonly ADMISSION: AdmissionDoor;
+  readonly ENROLMENT: OperatorDoor;
 }

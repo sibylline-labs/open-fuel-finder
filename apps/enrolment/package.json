@@ -1,0 +1,12 @@
+{
+  "name": "@open-fuel-finder/enrolment",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts"
+  },
+  "dependencies": {
+    "@open-fuel-finder/aggregator": "workspace:*"
+  }
+}

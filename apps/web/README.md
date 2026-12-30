@@ -15,7 +15,7 @@ cd apps/web
 bunx cf dev
 ```
 
-This starts all five Workers together. The price index starts empty, so ask the ingest Worker to read the public retailer feeds once, at the address `cf dev` prints:
+This starts all six Workers together. The price index starts empty, so ask the ingest Worker to read the public retailer feeds once, at the address `cf dev` prints:
 
 ```bash
 curl -X POST "http://localhost:5173/cdn-cgi/local/explorer/api/local/scheduled?worker=open-fuel-finder-feed-ingest" \

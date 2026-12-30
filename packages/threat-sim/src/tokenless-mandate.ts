@@ -7,7 +7,7 @@ import { CLIENTS, forecourtsRequest, makeWorld, pricesRequest, report, toolReque
 /** The three ways a trader can write. A tool call is refused inside its reply, so it shows no HTTP status. */
 const WRITES = [
   { path: "prices", request: () => pricesRequest([report(1400)]), describe: describeReply, isTool: false },
-  { path: "forecourts", request: forecourtsRequest, describe: describeReply, isTool: false },
+  { path: "forecourts", request: () => forecourtsRequest(), describe: describeReply, isTool: false },
   {
     path: "MCP",
     request: () => toolRequest("fuel_submit_mft_price", { reports: [report(1400)] }),

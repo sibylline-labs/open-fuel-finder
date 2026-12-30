@@ -13,8 +13,8 @@ export type RawFuelQuery = unknown;
 export const apiDoor = defineDoor({
   door: "srn:door:open-fuel-finder-gateway/api",
   envelope: "srn:wire:open-fuel-finder-gateway/answer@1",
-  accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented", "srn:obj:fuel/api-access#presented", "srn:obj:fuel/breach-event#raw"],
-  open: { because: "public motorist search and token route; v1.3 pages need a bearer token, and trader writes a token and a Mandate" },
+  accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented", "srn:obj:fuel/api-access#presented", "srn:obj:fuel/breach-event#raw", "srn:obj:fuel/enrolment#submitted"],
+  open: { because: "public motorist search and token route; v1.3 pages and enrolment need a bearer token, and trader writes a token and a Mandate" },
 });
 
 export const mcpDoor = defineDoor({
@@ -48,6 +48,16 @@ export const auditClient = defineClient({
   in: ["srn:obj:fuel/api-access#verified"],
 });
 
+export const admissionClient = defineClient({
+  to: "srn:door:open-fuel-finder-enrolment/admit",
+  in: ["srn:obj:fuel/api-access#verified"],
+});
+
+export const enrolmentClient = defineClient({
+  to: "srn:door:open-fuel-finder-enrolment/operate",
+  in: ["srn:obj:fuel/enrolment#submitted", "srn:obj:fuel/api-access#verified"],
+});
+
 const SEARCH_PATHS: ReadonlySet<string> = new Set(["/v1/fuel/nearby", "/v1/fuel/along-route", "/v1/fuel/spreads"]);
 
 const forwardSearch = (request: Request, search: GatewayEnv["SEARCH"]) =>
@@ -78,6 +88,7 @@ export default Hera.worker<GatewayEnv, { fetch(req: Request, env: GatewayEnv): R
           feedIngestBound: Boolean(env.FEED_INGEST),
           searchBound: Boolean(env.SEARCH),
           aggregatorBound: Boolean(env.AGGREGATOR),
+          enrolmentBound: Boolean(env.ADMISSION && env.ENROLMENT),
         });
       }
       if (SEARCH_PATHS.has(pathname)) return forwardSearch(request, env.SEARCH);

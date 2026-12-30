@@ -6,6 +6,7 @@ import viteReact from "@vitejs/plugin-react";
 import { bindings } from "cf/config";
 import { defineConfig } from "vite";
 import aggregator from "../aggregator/cloudflare.config.ts";
+import enrolment from "../enrolment/cloudflare.config.ts";
 import feedIngest from "../feed-ingest/cloudflare.config.ts";
 import gateway from "../gateway/cloudflare.config.ts";
 import search from "../search/cloudflare.config.ts";
@@ -35,6 +36,7 @@ export default defineConfig({
         besideInDev("gateway", gateway.worker),
         besideInDev("search", search.worker),
         besideInDev("aggregator", aggregator.worker),
+        besideInDev("enrolment", enrolment.worker),
         besideInDev("feed-ingest", feedIngest.worker),
       ],
     }),

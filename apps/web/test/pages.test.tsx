@@ -29,7 +29,7 @@ const { routeTree } = await import("../src/routeTree.gen.ts");
 // Loaded after the harness has registered its `cloudflare:workers` stub.
 const { makeSite } = await import("../src/bff.ts");
 
-const stack = makeStack({ SESSION_SIGNING_KEY: "", OAUTH_CLIENTS: "[]", MFT_TRADERS: "[]" });
+const stack = makeStack({ SESSION_SIGNING_KEY: "", OAUTH_CLIENTS: "[]" });
 await stack.index.index(UK_SEED_PACK);
 const site = makeSite({ renderPage: () => new Response(""), enforceCsp: false });
 

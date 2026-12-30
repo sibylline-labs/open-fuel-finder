@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 const Reply = Schema.Struct({
   code: Schema.optionalKey(Schema.String),
   reason: Schema.optionalKey(Schema.String),
+  outcome: Schema.optionalKey(Schema.String),
   outcomes: Schema.optionalKey(
     Schema.Array(Schema.Struct({ outcome: Schema.String, code: Schema.optionalKey(Schema.String) })),
   ),
@@ -22,8 +23,8 @@ export const describeOutcomes = (
 ): string => outcomes.map(({ outcome, code }) => (code === undefined ? outcome : `${outcome} ${code}`)).join(", ");
 
 function describe(status: string, body: unknown): string {
-  const { code, reason, outcomes } = decodeReply(body);
-  return [status, reason ?? code ?? (outcomes && describeOutcomes(outcomes))].filter(Boolean).join(" ");
+  const { code, reason, outcome, outcomes } = decodeReply(body);
+  return [status, reason ?? code ?? outcome ?? (outcomes && describeOutcomes(outcomes))].filter(Boolean).join(" ");
 }
 
 /** `403 not_covered`, `200 published`. */

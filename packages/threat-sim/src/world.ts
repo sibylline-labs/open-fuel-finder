@@ -8,7 +8,6 @@ import { makeRequestKey, makeTrader, withMandate, type RequestKey, type Trader }
 export interface Secrets {
   readonly SESSION_SIGNING_KEY: string;
   readonly OAUTH_CLIENTS: string;
-  readonly MFT_TRADERS: string;
 }
 
 /** The running system under attack. The package reaches nothing else, so any host can supply it. */
@@ -86,6 +85,8 @@ export interface World extends Stack {
   readonly tokenFor: (clientId: string) => Promise<string>;
   /** Sends a request with the honest trader's access token. */
   readonly asTrader: (request: Request) => Promise<Response>;
+  /** Sends a request with the operator's access token. */
+  readonly asOperator: (request: Request) => Promise<Response>;
   /** Sends reports as the honest trader does. */
   readonly submit: (...reports: readonly Report[]) => Promise<Response>;
   /** The E10 price published for `OWN`, read back through the v1.3 API, or why it could not be read. */
@@ -93,12 +94,14 @@ export interface World extends Stack {
 }
 
 /** Every API client the gateway knows, by what it may do. */
-export const CLIENTS = { trader: "honest-trader", rival: "rival-trader", reader: "price-reader" } as const;
+export const CLIENTS = { trader: "honest-trader", rival: "rival-trader", reader: "price-reader", operator: "register-operator" } as const;
 export const WRITE_SCOPE = "fuelfinder.write";
+export const ENROL_SCOPE = "fuelfinder.enrol";
 const CLIENT_SCOPES = {
   [CLIENTS.trader]: [WRITE_SCOPE],
   [CLIENTS.rival]: [WRITE_SCOPE],
   [CLIENTS.reader]: [FUEL_FINDER_V1_3.scope],
+  [CLIENTS.operator]: [ENROL_SCOPE],
 };
 const SECRET = "only-ever-used-in-memory";
 
@@ -109,15 +112,35 @@ export function withToken(request: Request, token: string): Request {
   return sent;
 }
 
+const operatorRequest = (method: string, path: string, body?: object) =>
+  new Request(`${GATEWAY}/v1/operator/traders/${path}`, {
+    method,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+export const enrolRequest = ({ memberId, enrolment }: Trader) => operatorRequest("PUT", memberId, enrolment);
+export const changeRequest = (
+  { memberId }: Trader,
+  { add = [], remove = [] }: { readonly add?: readonly string[]; readonly remove?: readonly string[] },
+) => operatorRequest("PATCH", `${memberId}/forecourts`, { add, remove });
+export const removeRequest = ({ memberId }: Trader) => operatorRequest("DELETE", memberId);
+
+/** Enrols a trader with its forecourts. `send` carries the operator's token. */
+export async function enrol(trader: Trader, send: (request: Request) => Promise<Response>): Promise<void> {
+  for (const request of [enrolRequest(trader), changeRequest(trader, { add: trader.nodeIds })]) {
+    const reply = await send(request);
+    if (!reply.ok) throw new Error(`the operator could not enrol a trader: ${await reply.text()}`);
+  }
+}
+
 /** Describes `OWN` to the aggregator. */
-export const forecourtsRequest = () =>
+export const forecourtsRequest = (tradingName = "Honest Fuels Cardiff") =>
   new Request(`${GATEWAY}/v1/mft/forecourts`, {
     method: "PUT",
     body: JSON.stringify({
       forecourts: [
         {
           nodeId: OWN,
-          tradingName: "Honest Fuels Cardiff",
+          tradingName,
           brand: "Honest",
           postcode: "CF10 1EP",
           latitude: 51.48,
@@ -139,7 +162,6 @@ export async function makeWorld(start: StartStack): Promise<World> {
     OAUTH_CLIENTS: JSON.stringify(
       Object.entries(CLIENT_SCOPES).map(([clientId, scopes]) => ({ clientId, secretSha256, scopes })),
     ),
-    MFT_TRADERS: JSON.stringify([trader.enrolment]),
   });
   const mandate = await trader.sign({ scopes: [publishScope(OWN, CAP)], key });
 
@@ -152,8 +174,10 @@ export async function makeWorld(start: StartStack): Promise<World> {
     );
     return Result.getOrThrow(decodeAccessToken(await reply.json()));
   };
-  const traderToken = await tokenFor(CLIENTS.trader);
+  const [traderToken, operatorToken] = [await tokenFor(CLIENTS.trader), await tokenFor(CLIENTS.operator)];
   const asTrader = (request: Request) => stack.gateway(withToken(request, traderToken));
+  const asOperator = (request: Request) => stack.gateway(withToken(request, operatorToken));
+  await enrol(trader, asOperator);
 
   const registered = await asTrader(await withMandate(forecourtsRequest(), mandate, key));
   if (!registered.ok) throw new Error(`the honest trader could not register: ${await registered.text()}`);
@@ -175,6 +199,7 @@ export async function makeWorld(start: StartStack): Promise<World> {
     mandate,
     tokenFor,
     asTrader,
+    asOperator,
     submit: async (...reports) => asTrader(await withMandate(pricesRequest(reports), mandate, key)),
     published,
   };
