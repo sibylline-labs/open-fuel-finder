@@ -2,7 +2,7 @@ import "@sibylline-labs/hera/testing/bun-preload";
 import { describe, expect, test } from "bun:test";
 import * as Result from "effect/Result";
 import { afterPage, decodeFuelPricesPage, decodeStationsPage, FUEL_FINDER_V1_3 } from "@open-fuel-finder/fuel-core";
-import type { ForecourtDetails, Submission } from "../src/contract.ts";
+import type { ForecourtDetails, RetentionPolicy, Submission } from "../src/contract.ts";
 import { NEXT_START_HEADER } from "../src/routes.ts";
 
 // Loaded after the preload has registered its `cloudflare:workers` stub.
@@ -54,6 +54,11 @@ function makeWorker() {
     },
     async breaches(afterSeq = 0, limit = 500) {
       const reply = await audit.breaches({ afterSeq, limit });
+      if (!reply.ok) throw new Error(reply.code);
+      return reply.value;
+    },
+    async prune(policy: RetentionPolicy) {
+      const reply = await audit.prune(policy);
       if (!reply.ok) throw new Error(reply.code);
       return reply.value;
     },
@@ -265,5 +270,102 @@ describe("v1.3 snapshots", () => {
     for (const query of ["batch-number=0", "batch-number=1001", "effective-start-timestamp=yesterday", "page=1"]) {
       expect((await worker.get(`${FUEL_FINDER_V1_3.pricesPath}?${query}`)).status).toBe(400);
     }
+  });
+});
+
+describe("retention pruning", () => {
+  const DAY = 24 * 60;
+
+  // admits: integration: SQLite retention pruning must preserve live quotes, active-quote duplicate detection, and separate breach retention windows
+  test("prunes superseded receipts by window while keeping live quotes and separate breach retention", async () => {
+    const worker = makeWorker();
+    expect(await worker.prune({ receiptRetentionDays: 30, breachRetentionDays: 365 })).toEqual({
+      prunedReceipts: 0,
+      prunedBreaches: 0,
+      remainingReceipts: 0,
+      remainingBreaches: 0,
+      cutoffReceiptIso: null,
+      cutoffBreachIso: null,
+      dryRun: false,
+    });
+    expect(worker.registry.isInitialized()).toBe(false);
+
+    await worker.register({});
+    worker.setClock(at(10));
+    await worker.submit([report(5, 1419)]);
+
+    // Late report (40 minutes late) superseded by a newer on-time report on day 2.
+    worker.setClock(at(50));
+    await worker.submit([report(10, 1429, { pumpChangedAtMs: at(10) })]);
+
+    worker.setClock(at(2 * DAY));
+    const latest = report(2 * DAY - 5, 1439);
+    await worker.submit([latest]);
+
+    // Advance 40 days: keep-all (null/null) deletes nothing.
+    worker.setClock(at(40 * DAY));
+    expect(await worker.prune({ receiptRetentionDays: null, breachRetentionDays: null })).toMatchObject({
+      prunedReceipts: 0,
+      prunedBreaches: 0,
+      remainingReceipts: 0,
+      remainingBreaches: 0,
+    });
+
+    // 30d receipt window + null breach window: dryRun sees 1 superseded on-time receipt (the day-0 one);
+    // the day-2 latest quote receipt is protected even if older than 30d, and the day-0 breach is kept.
+    expect(await worker.prune({ receiptRetentionDays: 30, breachRetentionDays: null, dryRun: true })).toMatchObject({
+      prunedReceipts: 0,
+      prunedBreaches: 0,
+      remainingReceipts: 1,
+      remainingBreaches: 0,
+      dryRun: true,
+    });
+
+    expect(await worker.prune({ receiptRetentionDays: 30, breachRetentionDays: null })).toMatchObject({
+      prunedReceipts: 1,
+      prunedBreaches: 0,
+      remainingReceipts: 0,
+      remainingBreaches: 0,
+      dryRun: false,
+    });
+
+    // Published price and its duplicate-detection receipt stay intact, and the CMA breach stays intact.
+    expect(pricesOf((await worker.get(FUEL_FINDER_V1_3.pricesPath)).body)).toEqual([[node(1), 1439]]);
+    expect(await worker.submit([latest])).toEqual([{ outcome: "duplicate" }]);
+    expect((await worker.breaches()).breaches).toHaveLength(1);
+
+    // Pruning breaches past 30d removes the superseded breach once the breach window allows it.
+    expect(await worker.prune({ receiptRetentionDays: 30, breachRetentionDays: 30 })).toMatchObject({
+      prunedReceipts: 0,
+      prunedBreaches: 1,
+      remainingReceipts: 0,
+      remainingBreaches: 0,
+      dryRun: false,
+    });
+    expect((await worker.breaches()).breaches).toHaveLength(0);
+  });
+
+  // admits: integration: bounded batch deletion (`limit`) must report remaining rows accurately for chunked DO cleanup
+  test("respects limit and reports remaining eligible rows across chunks", async () => {
+    const worker = makeWorker();
+    await worker.register({});
+    worker.setClock(at(10));
+    await worker.submit([report(1, 1401), report(2, 1402), report(3, 1403), report(4, 1404)]);
+
+    worker.setClock(at(40 * DAY));
+    // 3 superseded on-time receipts eligible; report(4) backs the active quote and is protected.
+    expect(await worker.prune({ receiptRetentionDays: 30, breachRetentionDays: null, limit: 2 })).toMatchObject({
+      prunedReceipts: 2,
+      prunedBreaches: 0,
+      remainingReceipts: 1,
+      remainingBreaches: 0,
+    });
+    expect(await worker.prune({ receiptRetentionDays: 30, breachRetentionDays: null, limit: 2 })).toMatchObject({
+      prunedReceipts: 1,
+      prunedBreaches: 0,
+      remainingReceipts: 0,
+      remainingBreaches: 0,
+    });
+    expect(pricesOf((await worker.get(FUEL_FINDER_V1_3.pricesPath)).body)).toEqual([[node(1), 1404]]);
   });
 });

@@ -8,7 +8,7 @@ import {
 } from "@sibylline-labs/hera";
 import { defineDoor } from "@sibylline-labs/hera/v1/descriptors";
 import { STATUTORY_REPORTING_SLA_MS } from "@open-fuel-finder/fuel-core";
-import { BreachQuery, Registration, SERVICE, Submission } from "./contract.ts";
+import { BreachQuery, Registration, RetentionPolicy, SERVICE, Submission } from "./contract.ts";
 import { ForecourtRegistry, REGISTRY_KEY } from "./registry.ts";
 import { makeSnapshotRoutes } from "./routes.ts";
 import { usNamespace } from "./us-namespace.ts";
@@ -75,7 +75,7 @@ export class SnapshotEntrypoint extends WorkerEntrypoint<object> {
   }
 }
 
-/** Late reports for the CMA. It names traders, so the caller must have checked who is asking. */
+/** Late reports for the CMA and configurable retention pruning. Caller must have checked who is asking. */
 export class AuditEntrypoint extends WorkerEntrypoint<object> {
   breaches(query: BreachQuery, meta?: HeraRpcInvokeMeta) {
     return Hera.rpcMethod({
@@ -84,6 +84,15 @@ export class AuditEntrypoint extends WorkerEntrypoint<object> {
       input: BreachQuery,
       handler: (request) => callRegistry(this.ctx, this.env).breaches(request),
     })(query, meta);
+  }
+
+  prune(policy: RetentionPolicy, meta?: HeraRpcInvokeMeta) {
+    return Hera.rpcMethod({
+      name: "prune",
+      service: SERVICE,
+      input: RetentionPolicy,
+      handler: (request) => callRegistry(this.ctx, this.env).prune(request),
+    })(policy, meta);
   }
 }
 

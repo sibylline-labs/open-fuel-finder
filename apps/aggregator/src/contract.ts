@@ -10,6 +10,10 @@ export const SERVICE = "open-fuel-finder-aggregator";
 export const MAX_ITEMS = 500;
 /** Past any page the national register could fill, and small enough to bound the scan. */
 export const MAX_BATCH_NUMBER = 1_000;
+/** Most historical receipt rows deleted in one retention pruning call. */
+export const MAX_PRUNE_LIMIT = 5_000;
+/** Default batch size for retention pruning when `limit` is omitted. */
+export const DEFAULT_PRUNE_LIMIT = 1_000;
 
 export const Fuel = Schema.Literals(["E10", "E5", "B7_STANDARD", "B7_PREMIUM", "B10", "HVO"]);
 const text = (max: number) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(max));
@@ -76,6 +80,31 @@ export const BreachQuery = Schema.Struct({
 });
 export type BreachQuery = typeof BreachQuery.Type;
 
+const RetentionDays = Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 36_500 })));
+
+/** Configurable retention policy; `null` keeps rows indefinitely (default). */
+export const RetentionPolicy = Schema.Struct({
+  /** Days to retain on-time historical price receipts; `null` keeps all. */
+  receiptRetentionDays: RetentionDays,
+  /** Days to retain late-report (CMA breach) receipts; `null` keeps all. */
+  breachRetentionDays: RetentionDays,
+  /** Max rows deleted per call (default 1,000, max 5,000). */
+  limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_PRUNE_LIMIT }))),
+  /** Count eligible rows without deleting when true. */
+  dryRun: Schema.optionalKey(Schema.Boolean),
+});
+export type RetentionPolicy = typeof RetentionPolicy.Type;
+
+export interface RetentionOutcome {
+  readonly prunedReceipts: number;
+  readonly prunedBreaches: number;
+  readonly remainingReceipts: number;
+  readonly remainingBreaches: number;
+  readonly cutoffReceiptIso: string | null;
+  readonly cutoffBreachIso: string | null;
+  readonly dryRun: boolean;
+}
+
 /** One answer per item sent, in the order sent. */
 export type ReportOutcome =
   | { readonly outcome: "published" | "superseded"; readonly lateMinutes: number | null }
@@ -117,4 +146,5 @@ export interface Registry {
   stations(page: PageRequest): Promise<HeraRpcResult<Page<ForecourtDetails>>>;
   prices(page: PageRequest): Promise<HeraRpcResult<Page<PfsPriceRecord>>>;
   breaches(query: BreachQuery): Promise<HeraRpcResult<BreachPage>>;
+  prune(policy: RetentionPolicy): Promise<HeraRpcResult<RetentionOutcome>>;
 }

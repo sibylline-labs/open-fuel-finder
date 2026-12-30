@@ -12,6 +12,7 @@ All three are reachable only over a service binding from the gateway, which veri
 | | `submit({ mandates, reports })` | Takes 1 to 500 price reports |
 | `SnapshotEntrypoint` | `handle(request)` | Serves `GET /api/v1/pfs` and `GET /api/v1/pfs/fuel-prices`; call it with `Hera.httpRpcClient` |
 | `AuditEntrypoint` | `breaches({ afterSeq, limit })` | Lists late reports for the CMA. It names traders, so check who is asking first |
+| | `prune({ receiptRetentionDays, breachRetentionDays, limit?, dryRun? })` | Prunes superseded historical receipts past configurable retention windows (`null` keeps all); never touches forecourts, published quotes, or the active quote's receipt |
 
 ## Price reports
 
@@ -53,7 +54,7 @@ Pages hold 500 forecourts. `batch-number` starts at 1, and a page past the last 
 
 ## State
 
-`ForecourtRegistry` is one Durable Object for the whole country, pinned to US jurisdiction. A report, its lateness and the price it publishes commit in one transaction. Reports are kept indefinitely.
+`ForecourtRegistry` is one Durable Object for the whole country, pinned to US jurisdiction. A report, its lateness and the price it publishes commit in one transaction. Reports are kept indefinitely by default; `AuditEntrypoint.prune` provides a bounded, configurable retention-pruning hook (separate windows for on-time receipts vs CMA breach records, with `dryRun` support) once a statutory retention period is specified.
 
 Local `workerd` has no Durable Object jurisdictions, so set `HERA_LOCAL_WORKERD=1` in development only.
 
