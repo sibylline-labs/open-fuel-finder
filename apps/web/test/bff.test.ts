@@ -8,7 +8,7 @@ import { CITY_NAMES, resolvePlace } from "../src/places.ts";
 // Loaded after the harness has registered its `cloudflare:workers` stub.
 const { makeSite } = await import("../src/bff.ts");
 
-const stack = makeStack({ SESSION_SIGNING_KEY: "", OAUTH_CLIENTS: "[]", MFT_TRADERS: "[]" });
+const stack = makeStack({ SESSION_SIGNING_KEY: "", OAUTH_CLIENTS: "[]" });
 const live: WebEnv = { GATEWAY: { fetch: stack.gateway } };
 const site = makeSite({ renderPage: () => new Response("<p>page</p>"), enforceCsp: true });
 const get = (path: string, env = live) => site.fetch(new Request(`https://fuel.example${path}`), env);

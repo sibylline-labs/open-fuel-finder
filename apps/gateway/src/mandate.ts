@@ -7,15 +7,20 @@ import type { HttpRpcRequest, Minted } from "@sibylline-labs/hera";
 import { HeraError } from "@sibylline-labs/hera/core";
 import { verifier } from "@sibylline-labs/hera/v1";
 import {
+  canonicalJson,
   coveringScope,
   decodeProofHeader,
   decodeRegisteredScope,
+  DEFAULT_MAX_CLOCK_SKEW_SECONDS,
+  DEFAULT_MAX_POP_AGE_SECONDS,
   DEFAULT_MAX_PROOF_HEADER_BYTES,
   MANDATE_PROOF_HEADER,
+  sha256Base64Url,
   verifyHttpRequest,
+  type VerifyHttpRequestResult,
 } from "@sibylline-labs/mandate";
 import { FUEL_MANDATES, publishScope } from "@open-fuel-finder/fuel-core";
-import { readTraders, WRITE_SCOPE } from "./enrolment.ts";
+import { admitRequest, findTrader, WRITE_SCOPE } from "./enrolment.ts";
 import type { GatewayEnv } from "./env.ts";
 import { verifyAccess } from "./oauth.ts";
 
@@ -52,12 +57,28 @@ const decodeSigner = Schema.decodeUnknownResult(
 );
 
 /**
+ * Every mandate a use is charged to: the one the passkey signed, then each delegated from it. Charging
+ * them all keeps a trader's own limit whole however many keys it hands the mandate on to.
+ */
+const chargedMandates = async ({ root, rootDigest, links }: Extract<VerifyHttpRequestResult, { ok: true }>) => [
+  { digest: rootDigest, maxUses: root.max_uses, expiresAt: root.exp },
+  // The digest covers what a link says and not its signature, so signing it again starts no new count.
+  ...(await Promise.all(
+    links.map(async (link) => ({
+      digest: await sha256Base64Url(canonicalJson(link)),
+      maxUses: link.max_uses,
+      expiresAt: link.exp,
+    })),
+  )),
+];
+
+/**
  * Answers one mandate per forecourt and cap the request relies on, or refuses the whole request.
  *
  * Both an access token and a mandate are needed, and they must belong to one trader. Mandate proves
  * that some passkey signed the chain and that the chain's last key signed this request. Whose
- * passkey it is, and which forecourts it may speak for, is known only from `MFT_TRADERS`, so a
- * proof is looked up there before it is believed.
+ * passkey it is, which forecourts it may speak for, and what it has already spent are known only to
+ * the enrolment Worker. Its answer to `admitRequest` comes last: an admitted request has spent a use.
  */
 export const verifyMandate = verifier(
   {
@@ -67,7 +88,10 @@ export const verifyMandate = verifier(
     anchor: {
       allOf: [
         { srn: "srn:secret:open-fuel-finder-gateway/SESSION_SIGNING_KEY" },
-        { srn: "srn:secret:open-fuel-finder-gateway/MFT_TRADERS" },
+        {
+          srn: "srn:res:cloudflare/durable-object/trader-register",
+          probe: "deploy:cloudflare/open-fuel-finder-enrolment",
+        },
       ],
     },
   },
@@ -81,8 +105,8 @@ export const verifyMandate = verifier(
       const signer = decodeSigner(proof);
       if (Result.isFailure(signer)) return yield* refuse("invalid_format");
       const { x, y } = signer.success.root.public_key_jwk;
-      const trader = (yield* readTraders(env)).find(({ publicKey }) => publicKey.x === x && publicKey.y === y);
-      if (trader === undefined) return yield* refuse("unknown_trader");
+      const trader = yield* findTrader(env, access, { x, y });
+      if (trader === null) return yield* refuse("unknown_trader");
       if (trader.clientId !== access.clientId) return yield* refuse("token_of_another_client");
 
       const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
@@ -106,7 +130,6 @@ export const verifyMandate = verifier(
 
       const granted = new Map<string, VerifiedTraderMandate>();
       for (const { nodeId, priceTenthsPpl } of needs) {
-        if (!trader.nodeIds.includes(nodeId)) return yield* refuse("forecourt_not_enrolled");
         const cover = coveringScope(verified.leaf.scopes, publishScope(nodeId, priceTenthsPpl), {
           registry: FUEL_MANDATES,
         });
@@ -114,6 +137,15 @@ export const verifyMandate = verifier(
         if (cover === null || cap === undefined) return yield* refuse("not_covered");
         granted.set(cover, { mandateId: verified.chainDigest, nodeId, maxPplTenths: Number(cap) });
       }
+
+      const admission = yield* admitRequest(env, access, {
+        trader,
+        nodeIds: [...new Set(needs.map(({ nodeId }) => nodeId))],
+        jti: verified.pop.jti,
+        staleAt: verified.pop.iat + DEFAULT_MAX_POP_AGE_SECONDS + DEFAULT_MAX_CLOCK_SKEW_SECONDS,
+        mandates: yield* Effect.promise(() => chargedMandates(verified)),
+      });
+      if (admission.outcome === "refused") return yield* refuse(admission.reason);
       return [...granted.values()];
     }),
 );

@@ -1,4 +1,4 @@
-/** The gateway in front of the real aggregator and search Workers, their Durable Objects held in memory. */
+/** The gateway in front of the real aggregator, enrolment and search Workers, their Durable Objects held in memory. */
 import "@sibylline-labs/hera/testing/bun-preload";
 import type { Submission } from "@open-fuel-finder/aggregator/contract";
 import type { GatewayEnv } from "../src/env.ts";
@@ -6,12 +6,13 @@ import type { GatewayEnv } from "../src/env.ts";
 // Loaded after the preload has registered its `cloudflare:workers` stub.
 const { makeTestDurableObjectState } = await import("@sibylline-labs/hera/testing/durable-object");
 const aggregator = await import("../../aggregator/src/index.ts");
+const enrolment = await import("../../enrolment/src/index.ts");
 const search = await import("../../search/src/index.ts");
 const gateway = (await import("../src/index.ts")).default as unknown as {
   fetch(request: Request, env: object, ctx: object): Promise<Response>;
 };
 
-export type GatewaySecrets = Pick<GatewayEnv, "SESSION_SIGNING_KEY" | "OAUTH_CLIENTS" | "MFT_TRADERS">;
+export type GatewaySecrets = Pick<GatewayEnv, "SESSION_SIGNING_KEY" | "OAUTH_CLIENTS">;
 
 type TestState = ReturnType<typeof makeTestDurableObjectState>;
 
@@ -40,6 +41,7 @@ export function makeStack(secrets: GatewaySecrets) {
   const ctx = {
     exports: {
       ForecourtRegistry: namespaceOf((state) => new aggregator.ForecourtRegistry(state, {})),
+      TraderRegister: namespaceOf((state) => new enrolment.TraderRegister(state, {})),
       SpatialTileIndex: namespaceOf((state) => new search.SpatialTileIndex(state, {})),
     },
   } as unknown as ExecutionContext;
@@ -51,6 +53,8 @@ export function makeStack(secrets: GatewaySecrets) {
     SEARCH: new search.SearchEntrypoint(ctx, {}),
     SNAPSHOT: new aggregator.SnapshotEntrypoint(ctx, {}),
     AUDIT: new aggregator.AuditEntrypoint(ctx, {}),
+    ADMISSION: new enrolment.AdmissionEntrypoint(ctx, {}),
+    ENROLMENT: new enrolment.OperatorEntrypoint(ctx, {}),
     AGGREGATOR: {
       register: (input: Parameters<typeof writes.register>[0]) => {
         aggregatorWrites += 1;

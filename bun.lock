@@ -25,6 +25,13 @@
         "@open-fuel-finder/fuel-core": "workspace:*",
       },
     },
+    "apps/enrolment": {
+      "name": "@open-fuel-finder/enrolment",
+      "version": "0.1.0",
+      "dependencies": {
+        "@open-fuel-finder/aggregator": "workspace:*",
+      },
+    },
     "apps/feed-ingest": {
       "name": "@open-fuel-finder/feed-ingest",
       "version": "0.1.0",
@@ -37,6 +44,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@open-fuel-finder/aggregator": "workspace:*",
+        "@open-fuel-finder/enrolment": "workspace:*",
         "@open-fuel-finder/fuel-core": "workspace:*",
       },
       "devDependencies": {
@@ -243,6 +251,8 @@
     "@oozcitak/util": ["@oozcitak/util@11.0.3", "", {}, "sha512-nxY0IuSe1WK4Ag5wGx1+fZBQyV2auhuL6ffac97QezSsGHe72T17d84mCXtxguu2eKRR9B8xXt2wp9uiziZMVw=="],
 
     "@open-fuel-finder/aggregator": ["@open-fuel-finder/aggregator@workspace:apps/aggregator"],
+
+    "@open-fuel-finder/enrolment": ["@open-fuel-finder/enrolment@workspace:apps/enrolment"],
 
     "@open-fuel-finder/feed-ingest": ["@open-fuel-finder/feed-ingest@workspace:apps/feed-ingest"],
 

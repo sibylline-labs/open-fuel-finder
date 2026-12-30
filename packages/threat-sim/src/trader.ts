@@ -34,12 +34,15 @@ export interface MandateTerms {
   readonly key: RequestKey;
   /** Seconds from now, an hour by default. */
   readonly expiresIn?: number;
+  /** 1000 by default. */
+  readonly maxUses?: number;
   readonly passkey?: SignAssertionOverrides;
 }
 
 export interface Trader {
-  /** The trader's entry in the gateway's `MFT_TRADERS`. */
+  /** What an operator sends to enrol the trader, and the forecourts it then gives it. */
   readonly enrolment: object;
+  readonly nodeIds: readonly string[];
   readonly publicKey: P256PublicJwk;
   readonly memberId: string;
   readonly sign: (terms: MandateTerms) => Promise<MandateOfflineProof>;
@@ -54,10 +57,11 @@ export async function makeTrader(
   const passkey = await createSoftAuthenticator({ rpId: RP_ID, origin: ORIGIN });
   const { x, y } = passkey.publicKeyJwk;
   return {
-    enrolment: { clientId, memberId, publicKey: { x, y }, rpId: RP_ID, origin: ORIGIN, nodeIds },
+    enrolment: { clientId, publicKey: { x, y }, rpId: RP_ID, origin: ORIGIN },
+    nodeIds,
     publicKey: passkey.publicKeyJwk,
     memberId,
-    sign: ({ scopes, key, expiresIn = 3600, passkey: overrides }) => {
+    sign: ({ scopes, key, expiresIn = 3600, maxUses = 1000, passkey: overrides }) => {
       const now = Math.floor(Date.now() / 1000);
       return passkey.signRootProof(
         {
@@ -65,7 +69,7 @@ export async function makeTrader(
           iat: now - 7200,
           exp: now + expiresIn,
           max_depth: 2,
-          max_uses: 1000,
+          max_uses: maxUses,
           scopes,
           principal: { _tag: "member", member_id: memberId },
           cnf: { jwk: key.jwk },

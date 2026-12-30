@@ -90,7 +90,7 @@ function Drawing({ view: { nodes, edges } }: { readonly view: EstateView }) {
   const pitch = BOX.height + BOX.gapY;
   const place = ({ column, row }: GraphNode) => ({
     x: BOX.margin + column * (BOX.width + BOX.gapX),
-    // Each column is centred, so a call that skips a column passes between its boxes.
+    // Each column is centred, so most calls that skip a column pass between its boxes.
     y: BOX.margin + BOX.gapY + ((rows - rowsIn(column)) * pitch) / 2 + row * pitch,
   });
   const spots = new Map(nodes.map((node) => [node.name, place(node)]));
@@ -127,7 +127,7 @@ function Drawing({ view: { nodes, edges } }: { readonly view: EstateView }) {
           return start && end ? (
             <path
               key={key}
-              d={curve(start, end)}
+              d={curve(start, end, [...spots.values()])}
               fill="none"
               markerEnd={`url(#${isForbidden ? "arrow-forbidden" : "arrow"})`}
               className={isForbidden ? "stroke-danger" : "stroke-ink-2"}
@@ -167,11 +167,13 @@ interface Spot {
 }
 
 /** Side to side for neighbours; over the top when the straight way would cross a box. */
-function curve(from: Spot, to: Spot): string {
+function curve(from: Spot, to: Spot, boxes: readonly Spot[]): string {
   const half = BOX.height / 2;
   const isForward = to.x > from.x;
-  const skipsColumn = Math.abs(to.x - from.x) > BOX.width + BOX.gapX;
-  if (skipsColumn && to.y !== from.y) {
+  const [left, right] = isForward ? [from.x, to.x] : [to.x, from.x];
+  const skipsColumn = right - left > BOX.width + BOX.gapX;
+  const isInTheWay = ({ x, y }: Spot) => x > left && x < right && Math.abs(y - from.y) < BOX.height;
+  if (skipsColumn && (to.y !== from.y || boxes.some(isInTheWay))) {
     const top = Math.min(from.y, to.y) - BOX.gapY;
     return `M${from.x + BOX.width / 2} ${from.y}C${from.x + BOX.width / 2} ${top} ${to.x + BOX.width / 2} ${top} ${to.x + BOX.width / 2} ${to.y}`;
   }

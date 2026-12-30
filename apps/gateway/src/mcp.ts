@@ -118,7 +118,7 @@ const CmaReport = Tool.make("fuel_cma_compliance_report", {
 const SubmitPrice = Tool.make("fuel_submit_mft_price", {
   ...publicTool,
   description:
-    "For motor fuel traders: publishes new pump prices. The HTTP request needs the trader's access token and must be signed with its Mandate. Each report gets its own outcome, in the order sent. Sending a report again is safe.",
+    "For motor fuel traders: publishes new pump prices. The HTTP request needs the trader's access token and must be signed with its Mandate. Each report gets its own outcome, in the order sent. Sending a report again is safe if the HTTP request is signed again: a signed request is accepted once, and spends one use of the Mandate.",
   parameters: PriceReports,
 })
   .annotate(Tool.Destructive, false)

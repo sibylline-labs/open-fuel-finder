@@ -6,13 +6,17 @@ export default defineService("open-fuel-finder-gateway", {
   keys: [
     defineKey({ name: "SESSION_SIGNING_KEY", category: "signing" }),
     defineKey({ name: "OAUTH_CLIENTS", category: "auth" }),
-    defineKey({ name: "MFT_TRADERS", category: "auth" }),
   ],
   doors: {
     api: defineDoor({
       door: "srn:door:open-fuel-finder-gateway/api",
       exposure: "public",
-      accepts: ["srn:obj:fuel/query#raw", "srn:obj:fuel/mandate#presented", "srn:obj:fuel/api-access#presented"],
+      accepts: [
+        "srn:obj:fuel/query#raw",
+        "srn:obj:fuel/mandate#presented",
+        "srn:obj:fuel/api-access#presented",
+        "srn:obj:fuel/enrolment#submitted",
+      ],
     }),
     mcp: defineDoor({
       door: "srn:door:open-fuel-finder-gateway/mcp",
@@ -45,6 +49,16 @@ export default defineService("open-fuel-finder-gateway", {
       to: "srn:door:open-fuel-finder-aggregator/audit",
       via: "binding",
       entrypoint: "AuditEntrypoint",
+    }),
+    admission: defineClient({
+      to: "srn:door:open-fuel-finder-enrolment/admit",
+      via: "binding",
+      entrypoint: "AdmissionEntrypoint",
+    }),
+    enrolment: defineClient({
+      to: "srn:door:open-fuel-finder-enrolment/operate",
+      via: "binding",
+      entrypoint: "OperatorEntrypoint",
     }),
   },
 });

@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { generateKeyPairSync, createHash } from "node:crypto";
 import { publishScope, UK_SEED_PACK } from "@open-fuel-finder/fuel-core";
 import {
+  changeRequest,
+  enrol,
   makeRequestKey,
   makeTrader,
   node,
@@ -25,11 +27,11 @@ const client = (clientId: string, scopes: readonly string[]) => ({
 const RECIPIENT = client("recipient", ["fuelfinder.read"]);
 const TRADER = client("trader", ["fuelfinder.write"]);
 const REGULATOR = client("regulator", ["fuelfinder.read", "fuelfinder.audit"]);
+const OPERATOR = client("operator", ["fuelfinder.enrol"]);
 
-const secrets = (clients: readonly object[] = [RECIPIENT, REGULATOR, TRADER], traders: readonly object[] = []) => ({
+const secrets = (clients: readonly object[] = [RECIPIENT, REGULATOR, TRADER, OPERATOR]) => ({
   SESSION_SIGNING_KEY,
   OAUTH_CLIENTS: JSON.stringify(clients),
-  MFT_TRADERS: JSON.stringify(traders),
 });
 type Stack = ReturnType<typeof makeStack>;
 
@@ -40,6 +42,10 @@ const askToken = (stack: Stack, fields: Record<string, string>) =>
 async function bearerFor(stack: Stack, clientId: string): Promise<string> {
   const reply = await askToken(stack, { client_id: clientId, client_secret: `${clientId}-secret` });
   return `Bearer ${((await reply.json()) as { data: { access_token: string } }).data.access_token}`;
+}
+async function operatorOf(stack: Stack) {
+  const token = (await bearerFor(stack, "operator")).slice("Bearer ".length);
+  return (request: Request) => stack.gateway(withToken(request, token));
 }
 const readPrices = (stack: Stack, authorization?: string) =>
   stack.gateway(
@@ -157,7 +163,8 @@ test("clients of the current and the older MCP versions reach the same tools", a
 test("late reports are listed for the regulator alone", async () => {
   const trader = await makeTrader(TRADER.clientId, [OWN, node("b")]);
   const key = await makeRequestKey();
-  const stack = makeStack(secrets(undefined, [trader.enrolment]));
+  const stack = makeStack(secrets());
+  await enrol(trader, await operatorOf(stack));
   const mandate = await trader.sign({ scopes: [publishScope(OWN, 2000)], key });
   const token = (await bearerFor(stack, "trader")).slice("Bearer ".length);
   const registration = new Request(`${ORIGIN}/v1/mft/forecourts`, {
@@ -195,4 +202,30 @@ test("late reports are listed for the regulator alone", async () => {
   } finally {
     Date.now = realNow;
   }
+});
+
+// admits: integration: a national register passes through the operator's route, the store's SQL and a trader's own request
+test("8,300 forecourts can be enrolled, and the last of them trades", async () => {
+  const stack = makeStack(secrets());
+  const sites = Array.from({ length: 8_300 }, (_, index) => index.toString(16).padStart(64, "0"));
+  const trader = await makeTrader(TRADER.clientId, [OWN]);
+  const asOperator = await operatorOf(stack);
+  await enrol(trader, asOperator);
+  let held = 0;
+  for (let start = 0; start < sites.length; start += 500) {
+    const reply = await asOperator(changeRequest(trader, { add: sites.slice(start, start + 500) }));
+    held = ((await reply.json()) as { forecourts: number }).forecourts;
+  }
+  expect(held).toBe(sites.length + 1);
+
+  const last = sites.at(-1)!;
+  const key = await makeRequestKey();
+  const mandate = await trader.sign({ scopes: [publishScope(last, 2000)], key });
+  const token = (await bearerFor(stack, "trader")).slice("Bearer ".length);
+  const registration = new Request(`${ORIGIN}/v1/mft/forecourts`, {
+    method: "PUT",
+    body: JSON.stringify({ forecourts: [{ ...UK_SEED_PACK[0], nodeId: last, prices: undefined, closure: "open" }] }),
+  });
+  const reply = await stack.gateway(withToken(await withMandate(registration, mandate, key), token));
+  expect(((await reply.json()) as { outcomes: object[] }).outcomes).toEqual([{ outcome: "saved" }]);
 });

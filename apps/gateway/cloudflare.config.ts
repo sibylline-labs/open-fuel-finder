@@ -11,6 +11,8 @@ export default defineConfig({
       AGGREGATOR: bindings.worker({ worker: "open-fuel-finder-aggregator", exportName: "AggregatorEntrypoint" }),
       SNAPSHOT: bindings.worker({ worker: "open-fuel-finder-aggregator", exportName: "SnapshotEntrypoint" }),
       AUDIT: bindings.worker({ worker: "open-fuel-finder-aggregator", exportName: "AuditEntrypoint" }),
+      ADMISSION: bindings.worker({ worker: "open-fuel-finder-enrolment", exportName: "AdmissionEntrypoint" }),
+      ENROLMENT: bindings.worker({ worker: "open-fuel-finder-enrolment", exportName: "OperatorEntrypoint" }),
     },
   },
 });

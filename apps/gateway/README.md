@@ -1,6 +1,6 @@
 # Gateway
 
-The public front door. It serves motorist search, the UK Fuel Finder API v1.3 for information recipients, price submission for motor fuel traders, and an MCP server for agents. It keeps no data: every answer comes from the search or aggregator Worker.
+The public front door. It serves motorist search, the UK Fuel Finder API v1.3 for information recipients, price submission for motor fuel traders, and an MCP server for agents. It keeps no data: every answer comes from the search, aggregator or [enrolment](../enrolment/README.md) Worker.
 
 ## Routes
 
@@ -10,9 +10,10 @@ The public front door. It serves motorist search, the UK Fuel Finder API v1.3 fo
 | `POST /api/v1/oauth/generate_access_token` | a client id and secret |
 | `GET /api/v1/pfs`, `GET /api/v1/pfs/fuel-prices` | a bearer token with `fuelfinder.read` |
 | `PUT /v1/mft/forecourts`, `POST /v1/mft/prices` | a bearer token with `fuelfinder.write`, and the same trader's Mandate |
+| `PUT /v1/operator/traders/{memberId}`, `PATCH /v1/operator/traders/{memberId}/forecourts`, `DELETE /v1/operator/traders/{memberId}` | a bearer token with `fuelfinder.enrol` |
 | `POST /mcp` | depends on the tool |
 
-The token and page routes follow the published v1.3 API. The `/v1/mft` routes are this project's own.
+The token and page routes follow the published v1.3 API. The `/v1/mft` and `/v1/operator` routes are this project's own.
 
 ## Access tokens
 
@@ -52,17 +53,35 @@ await fetch(request.url, { method: "POST", body, headers: { ...headers, authoriz
 The gateway refuses the whole request, and does not call the aggregator, unless all of these hold:
 
 - the access token is valid (401 if not) and carries `fuelfinder.write`;
-- the passkey is one enrolled in `MFT_TRADERS` for the token's own client, and signed for that trader's own site;
+- the passkey is one [enrolled](#enrolling-traders) for the token's own client, and signed for that trader's own site;
 - every link of the mandate is genuine, no wider than the one before, and in date;
 - the request's method, address and body are the ones signed, less than a minute ago;
-- each forecourt is enrolled to the trader, and each price is within the mandate.
+- each forecourt is enrolled to the trader, and each price is within the mandate;
+- this signed request has not been accepted before, and the mandate has uses left.
 
 Every other refusal is a 403. When the mandate is at fault, `reason` says why. An accepted request answers one outcome for each report; the [aggregator](../aggregator/README.md#price-reports) lists them.
 
-Two limits to know about:
+An accepted request spends one of the mandate's `max_uses`, however many forecourts it covers. If the mandate was handed on to another key, the use also counts against the mandate it came from. A refused request spends nothing. Once the uses run out, `reason` is `exhausted`.
 
-- A mandate's `max_uses` is not counted. To end a mandate early, take the trader out of `MFT_TRADERS`, or its client out of `OAUTH_CLIENTS`.
-- A captured request can be sent again for about a minute. A price sent twice is a `duplicate` and changes nothing. A forecourt's details could be set back to those in the captured request.
+A signed request works once. If its reply is lost, sign it again and send that: the same bytes are refused as `pop_replayed`. A price that had already arrived answers `duplicate` and changes nothing.
+
+To end a mandate early, remove the trader, or take its client out of `OAUTH_CLIENTS`.
+
+## Enrolling traders
+
+The operator is an API client with the `fuelfinder.enrol` scope. That scope decides who may set prices, so give it to one client that does nothing else.
+
+| Request | Body | Answers |
+|---|---|---|
+| `PUT /v1/operator/traders/{memberId}` | `{ clientId, publicKey: { x, y }, rpId, origin }` | `outcome`: `enrolled`, `changed` or `unchanged` |
+| `PATCH /v1/operator/traders/{memberId}/forecourts` | `{ add: [nodeId], remove: [nodeId] }`, up to 500 in each | `forecourts`: how many the trader now has |
+| `DELETE /v1/operator/traders/{memberId}` | none | `outcome`: `removed` |
+
+- `memberId` is the `member_id` the trader signs its mandates as, and `publicKey` is its passkey. `rpId` and `origin` are the site the passkey was created on.
+- A new trader has no forecourts, so it can send nothing until some are added.
+- Each change applies from the trader's next request.
+- A passkey can belong to one trader only: a second is a 409. An unknown `memberId` is a 404.
+- Removing a trader and enrolling it again makes its unexpired mandates work again, with the uses they had left.
 
 ## MCP
 
@@ -78,13 +97,12 @@ Two limits to know about:
 
 ## Secrets
 
-All three are Worker secrets. While one is unset or malformed, the routes that need it answer 503.
+Both are Worker secrets. While one is unset or malformed, the routes that need it answer 503.
 
 | Name | Holds |
 |---|---|
 | `SESSION_SIGNING_KEY` | the keys that sign access tokens: `v1:<hex>`, a P-256 private key as PKCS#8 DER. To rotate, add a `v2:` entry and drop `v1:` an hour later |
-| `OAUTH_CLIENTS` | a JSON list of `{ clientId, secretSha256, scopes }`. Scopes are `fuelfinder.read`, `fuelfinder.write` and `fuelfinder.audit`. Use random secrets of 32 characters or more |
-| `MFT_TRADERS` | a JSON list of `{ clientId, memberId, publicKey: { x, y }, rpId, origin, nodeIds }` |
+| `OAUTH_CLIENTS` | a JSON list of `{ clientId, secretSha256, scopes }`. Scopes are `fuelfinder.read`, `fuelfinder.write`, `fuelfinder.audit` and `fuelfinder.enrol`. Use random secrets of 32 characters or more |
 
 This prints a new signing key:
 
@@ -92,8 +110,8 @@ This prints a new signing key:
 bun -e 'const { privateKey } = require("node:crypto").generateKeyPairSync("ec", { namedCurve: "P-256" }); process.stdout.write("v1:" + privateKey.export({ type: "pkcs8", format: "der" }).toString("hex"))'
 ```
 
-A Worker secret holds 5 KB, which is about 70 forecourts in `MFT_TRADERS`. A national service needs a store for its traders instead.
+A Worker secret holds 5 KB, which is about 35 API clients in `OAUTH_CLIENTS`. A national service needs a store for its clients too.
 
 ## Proofs
 
-[`packages/threat-sim`](../../packages/threat-sim) attacks this Worker and the aggregator in CI.
+[`packages/threat-sim`](../../packages/threat-sim) attacks this Worker, enrolment and the aggregator in CI.

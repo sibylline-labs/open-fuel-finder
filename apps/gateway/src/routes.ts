@@ -1,4 +1,4 @@
-/** The gateway's own HTTP routes: v1.3 for information recipients, and writes for traders. */
+/** The gateway's own HTTP routes: v1.3 for information recipients, writes for traders, and enrolment for the operator. */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { HeraHttp } from "@sibylline-labs/hera/http";
@@ -6,8 +6,9 @@ import { fn as heraFn, HeraError } from "@sibylline-labs/hera/core";
 import { decodeUnknownEffect } from "@sibylline-labs/hera/schema";
 import { publicRoute } from "@sibylline-labs/hera/routes";
 import { httpRpcClient } from "@sibylline-labs/hera/rpc";
+import { ForecourtChange, MemberId, TraderDetails } from "@open-fuel-finder/enrolment/contract";
 import { FUEL_FINDER_V1_3 } from "@open-fuel-finder/fuel-core";
-import { READ_SCOPE } from "./enrolment.ts";
+import { changeForecourts, ENROL_SCOPE, enrolTrader, READ_SCOPE, removeTrader } from "./enrolment.ts";
 import { AGGREGATOR, SERVICE, type GatewayEnv } from "./env.ts";
 import { issueToken, TokenRequest, verifyAccess } from "./oauth.ts";
 import { Forecourts, holdRequest, PriceReports, registerForecourts, submitPrices } from "./trader-writes.ts";
@@ -33,7 +34,13 @@ const readSigned = heraFn("Gateway.readSigned")(function* <S extends Schema.Top 
   return { signed, body };
 });
 
+/** Room for 500 forecourts to add and 500 to remove. */
+const MAX_ENROLMENT_BYTES = 128 * 1024;
+const TRADER_PATH = "/v1/operator/traders/:memberId";
+const TraderParams = Schema.Struct({ memberId: MemberId });
+
 export function makeRoutes(env: GatewayEnv) {
+  const asOperator = (request: Request) => verifyAccess(env, request.headers.get("authorization"), ENROL_SCOPE);
   const page = (name: string, path: string) =>
     publicRoute({ name, method: "GET", path, service: SERVICE, handler: ({ request }) => readPage(env, request) });
   return [
@@ -64,6 +71,37 @@ export function makeRoutes(env: GatewayEnv) {
       service: SERVICE,
       handler: ({ request }) =>
         Effect.flatMap(readSigned(request, Forecourts), ({ signed, body }) => registerForecourts(env, signed, body)),
+    }),
+    publicRoute({
+      name: "Gateway.enrolTrader",
+      method: "PUT",
+      path: TRADER_PATH,
+      service: SERVICE,
+      maxBodyBytes: MAX_ENROLMENT_BYTES,
+      params: TraderParams,
+      body: TraderDetails,
+      handler: ({ request, params, body }) =>
+        Effect.flatMap(asOperator(request), (access) => enrolTrader(env, access, { ...params, ...body })),
+    }),
+    publicRoute({
+      name: "Gateway.changeForecourts",
+      method: "PATCH",
+      path: `${TRADER_PATH}/forecourts`,
+      service: SERVICE,
+      maxBodyBytes: MAX_ENROLMENT_BYTES,
+      params: TraderParams,
+      body: ForecourtChange,
+      handler: ({ request, params, body }) =>
+        Effect.flatMap(asOperator(request), (access) => changeForecourts(env, access, { ...params, change: body })),
+    }),
+    publicRoute({
+      name: "Gateway.removeTrader",
+      method: "DELETE",
+      path: TRADER_PATH,
+      service: SERVICE,
+      params: TraderParams,
+      handler: ({ request, params }) =>
+        Effect.flatMap(asOperator(request), (access) => removeTrader(env, access, params.memberId)),
     }),
   ];
 }

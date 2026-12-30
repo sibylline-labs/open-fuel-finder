@@ -26,7 +26,7 @@ Before writing code, read **[`NOTICE.md`](NOTICE.md)**, **[`DESIGN.md`](DESIGN.m
 ### Mandate (`@sibylline-labs/mandate`)
 * **Docs:** [https://docs.sibylline.group/mandate/](https://docs.sibylline.group/mandate/) · [Playground](https://docs.sibylline.group/mandate/playground/)
 * **Source:** [https://github.com/sibylline-labs/mandate](https://github.com/sibylline-labs/mandate)
-* **Rules:** Mandate proves that *some* passkey signed. Only `verifyMandate` in `apps/gateway`, which checks it against enrolled traders and their access tokens, may authorise a write to the aggregator.
+* **Rules:** Mandate proves that *some* passkey signed. Only `verifyMandate` in `apps/gateway` may authorise a write to the aggregator. It checks the mandate against the trader's access token and the traders held by `apps/enrolment`, which also counts its uses and refuses a request it has seen.
 
 ---
 
@@ -37,7 +37,7 @@ Install [Bun](https://bun.sh), [Node.js](https://nodejs.org) (for `cf`) and [`as
 ```bash
 bun install --frozen-lockfile
 bun run ci
-bun run threat-sim   # 63 attacks, also part of ci
+bun run threat-sim   # 95 attacks, also part of ci
 bun run dst:attest   # after committing; writes dst/attestation.json
 ```
 
