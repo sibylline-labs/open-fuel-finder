@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { toHttpRpcRequest, type HttpRpcRequest } from "@sibylline-labs/hera";
 import { fn as heraFn, HeraError } from "@sibylline-labs/hera/core";
 import { rpcClient } from "@sibylline-labs/hera/rpc";
-import { ForecourtDetails, Fuel, Registration, type Submission } from "@open-fuel-finder/aggregator/contract";
+import { ForecourtDetails, ForecourtList, Fuel, type Submission } from "@open-fuel-finder/aggregator/contract";
 import { PRICE_BOUNDS_TENTHS } from "@open-fuel-finder/aggregator/rules";
 import { parseFuelFinderTimestamp } from "@open-fuel-finder/fuel-core";
 import { AGGREGATOR, type GatewayEnv } from "./env.ts";
@@ -35,7 +35,7 @@ export const PriceReports = Schema.Struct({
 });
 export type PriceReports = typeof PriceReports.Type;
 
-export const Forecourts = Schema.Struct({ forecourts: Registration.fields.forecourts });
+export const Forecourts = Schema.Struct({ forecourts: ForecourtList });
 
 /** The request with its body read once, so that the bytes checked are the bytes used. */
 export const holdRequest = (request: Request) =>

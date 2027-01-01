@@ -1,6 +1,7 @@
 /** What the registry accepts and answers over its bindings. */
 import * as Schema from "effect/Schema";
 import type { HeraRpcResult } from "@sibylline-labs/hera";
+import { HeraSchema } from "@sibylline-labs/hera/core";
 import { isStatutoryNodeId, type FuelGrade, type PfsPriceRecord, type TenthsPpl } from "@open-fuel-finder/fuel-core";
 import { PAGE_SIZE, type RefusalCode } from "./rules.ts";
 
@@ -25,8 +26,13 @@ const NodeId = Schema.String.check(
 /** Any instant a JavaScript date can print. */
 const EpochMs = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 8_640_000_000_000_000 }));
 
+/*
+ * `Registration` and `Submission` are closed at each level, so a key nobody declared is refused and never
+ * dropped. The gateway's public schemas are built from the open ones, which can describe themselves.
+ */
+
 /** A trader's authority over one forecourt, already verified by the gateway. */
-const VerifiedMandate = Schema.Struct({
+const VerifiedMandate = HeraSchema.closedStruct({
   mandateId: text(128),
   nodeId: NodeId,
   maxPplTenths: Schema.Int,
@@ -46,21 +52,24 @@ export const ForecourtDetails = Schema.Struct({
 });
 export type ForecourtDetails = typeof ForecourtDetails.Type;
 
-export const Registration = Schema.Struct({
+const listOf = <S extends Schema.Top>(item: S) => Schema.Array(item).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_ITEMS));
+export const ForecourtList = listOf(ForecourtDetails);
+
+export const Registration = HeraSchema.closedStruct({
   mandates: Mandates,
-  forecourts: Schema.Array(ForecourtDetails).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_ITEMS)),
+  forecourts: listOf(HeraSchema.closedStruct(ForecourtDetails.fields)),
 });
 export type Registration = typeof Registration.Type;
 
 /** A price or time the rules refuse still decodes: it earns its own answer, not a refused batch. */
-const PriceReport = Schema.Struct({
+const PriceReport = HeraSchema.closedStruct({
   nodeId: NodeId,
   fuelType: Fuel,
   priceTenthsPpl: Schema.Int,
   reportedAtMs: EpochMs,
   pumpChangedAtMs: EpochMs,
 });
-export const Submission = Schema.Struct({
+export const Submission = HeraSchema.closedStruct({
   mandates: Mandates,
   reports: Schema.Array(PriceReport).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_ITEMS)),
 });

@@ -16,6 +16,7 @@ export default defineService("open-fuel-finder-aggregator", {
     submit: defineDoor({
       door: "srn:door:open-fuel-finder-aggregator/submit",
       entrypoint: "AggregatorEntrypoint",
+      methods: ["register", "submit"],
       accepts: ["srn:obj:fuel/submission#received", "srn:obj:fuel/mandate#verified"],
       allowedCallers: ["open-fuel-finder-gateway"],
       money: true,
@@ -30,6 +31,7 @@ export default defineService("open-fuel-finder-aggregator", {
     audit: defineDoor({
       door: "srn:door:open-fuel-finder-aggregator/audit",
       entrypoint: "AuditEntrypoint",
+      methods: ["breaches", "prune"],
       accepts: ["srn:obj:fuel/api-access#verified"],
       allowedCallers: ["open-fuel-finder-gateway"],
     }),
