@@ -88,6 +88,15 @@ const pricesOf = (body: unknown) =>
   ]);
 
 describe("price submission", () => {
+  // admits: boundary-io: a caller's extra key must be refused at every level of a money request, never dropped.
+  test("refuses an undeclared key in a registration or a submission", async () => {
+    const worker = makeWorker();
+    const extra = { maxPencePerLitre: 1 };
+    await expect(worker.register(extra as Partial<ForecourtDetails>)).rejects.toThrow("invalid_rpc_input");
+    await expect(worker.submit([{ ...report(0, 1429), ...extra }])).rejects.toThrow("invalid_rpc_input");
+    await expect(worker.submit([report(0, 1429)], [{ ...mandate(node(1)), ...extra }])).rejects.toThrow("invalid_rpc_input");
+  });
+
   // admits: integration: entrypoint, rules, SQLite and v1.3 encoder together; an EPOS queue flushing out of order must leave the newest price published and still audit the late one
   test("publishes the newest report whatever order they arrive in", async () => {
     const worker = makeWorker();
