@@ -16,7 +16,7 @@ export const PriceSwingEvent = defineObject({
 });
 
 // @pragma-allow arch-vendor-limit-exceeded: the statutory API and the CMA interim feeds publish the same prices, and exactly one of them is read per deployment
-export default defineService("open-fuel-finder-feed-ingest", {
+export default defineService("open-fuel-finder-feed-ingest", { // @pragma-allow arch-ingress-forbidden: cron poll, queue consumer and service-binding status Worker with no HTTP webhook; workersDev and previewUrls are false
   archetype: IngestWorker,
   owns: {
     objects: [SlaBreachEvent, PriceSwingEvent],

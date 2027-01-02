@@ -65,11 +65,11 @@ flowchart LR
     srn_door_open_fuel_finder_feed_ingest_breaches[/"open-fuel-finder-feed-ingest/breaches (queue)"/]:::door
     srn_door_open_fuel_finder_feed_ingest_poll[/"open-fuel-finder-feed-ingest/poll (cron)"/]:::door
     srn_door_open_fuel_finder_feed_ingest_status[/"open-fuel-finder-feed-ingest/status (binding · open)"/]:::door
-    srn_door_open_fuel_finder_gateway_api[/"open-fuel-finder-gateway/api (public · open)"/]:::door
-    srn_door_open_fuel_finder_gateway_mcp[/"open-fuel-finder-gateway/mcp (public · open)"/]:::door
+    srn_door_open_fuel_finder_gateway_api[/"open-fuel-finder-gateway/api (binding · open)"/]:::door
+    srn_door_open_fuel_finder_gateway_mcp[/"open-fuel-finder-gateway/mcp (binding · open)"/]:::door
     srn_door_open_fuel_finder_search_index[/"open-fuel-finder-search/index (binding · open)"/]:::door
     srn_door_open_fuel_finder_search_nearby[/"open-fuel-finder-search/nearby (binding · open)"/]:::door
-    srn_door_open_fuel_finder_web_app[/"open-fuel-finder-web/app (public · open)"/]:::door
+    srn_door_open_fuel_finder_web_app[/"open-fuel-finder-web/app (binding · open)"/]:::door
   end
   subgraph svcs["svc"]
     srn_svc_fuel_core["fuel-core"]:::svc
